@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doom</title>
+<meta name="description" content="Doom: a swarm of agents replays real breach patterns against a sandboxed copy of your app, proves each hole, patches it and re-runs until green.">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<style>
+/* Brand: fonts from the Doom deck; iron-and-dark-green palette (owner update 19 Dec). */
+@font-face{font-family:"Bricolage Grotesque";src:url("assets/fonts/BricolageGrotesque.ttf") format("truetype");font-weight:200 800;font-display:swap}
+@font-face{font-family:"Figtree";src:url("assets/fonts/Figtree.ttf") format("truetype");font-weight:300 900;font-display:swap}
+:root{
+  --bg:#0A0F0B; --panel:#111A13; --panel-2:#16221A; --line:#24332A;
+  --ink:#E8EFEA; --ink-2:#B4C0B9; --ink-3:#8C9A93;
+  --brand:#1E6B3A; --brand-light:#2F9E58; --steel:#8C9A93;
+  --breach:#FF4A3D; --breach-soft:#FF7A70; --breach-deep:#331210;
+  --fixed:#3DFF8A; --fixed-deep:#0E2A18;
+  --display:"Bricolage Grotesque",system-ui,sans-serif;
+  --text:"Figtree",system-ui,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --wrap:1160px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.6 var(--text);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--fixed);outline-offset:3px;border-radius:6px}
+.wrap{max-width:var(--wrap);margin:0 auto;padding:0 24px}
+.eyebrow{font:600 13px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--brand-light);margin:0 0 18px}
+h1,h2,h3{font-family:var(--display);letter-spacing:-.02em;margin:0}
+h2{font-size:clamp(32px,4.4vw,52px);line-height:1.05;font-weight:700;max-width:18ch}
+section{padding:112px 0;border-top:1px solid var(--line)}
+.lede{color:var(--ink-2);font-size:19px;max-width:60ch;margin:20px 0 0}
+
+/* Nav */
+nav{position:sticky;top:0;z-index:10;background:rgba(10,15,11,.85);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;justify-content:space-between;height:64px}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;font:700 18px var(--display)}
+.brand img{width:28px;height:28px}
+.navlinks{display:flex;gap:28px;font-size:15px;color:var(--ink-2)}
+.navlinks a{text-decoration:none}.navlinks a:hover{color:var(--ink)}
+
+/* Hero */
+.hero{padding:88px 0 96px;border-top:0}
+.hero-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:56px;align-items:center}
+.hero h1{font-size:clamp(42px,6vw,80px);line-height:.98;font-weight:800}
+.hero h1 em{font-style:normal;color:var(--brand-light)}
+.hero .sub{color:var(--ink-2);font-size:19px;max-width:52ch;margin:26px 0 34px}
+.btns{display:flex;flex-wrap:wrap;gap:12px}
+.btn{display:inline-flex;align-items:center;gap:8px;height:48px;padding:0 22px;border-radius:999px;font:600 16px var(--text);text-decoration:none;border:1px solid var(--line)}
+.btn.primary{background:var(--brand);color:var(--ink);border-color:var(--brand-light)}
+.btn.primary:hover{background:var(--brand-light);color:#06100A}
+.btn.ghost:hover{border-color:var(--ink-3)}
+.fullname{margin-top:28px;font:500 13px var(--mono);color:var(--ink-3)}
+
+/* Verdict board: scanner line idea adapted from MotionSites "Scanner Comparison" (https://motionsites.ai/?prompt=distill-comparison) — original code */
+.board{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:24px;box-shadow:0 30px 80px -30px rgba(30,107,58,.45);overflow:hidden;--p:0}
+.board-head{display:flex;justify-content:space-between;align-items:center;font:600 12px var(--mono);color:var(--ink-3);letter-spacing:.08em;text-transform:uppercase;margin-bottom:14px}
+.verdict{display:inline-flex;align-items:center;gap:8px;padding:5px 10px;border-radius:999px;font:700 12px var(--mono);letter-spacing:.08em}
+.verdict.red{background:var(--breach-deep);color:var(--breach-soft)}
+.verdict.green{background:var(--fixed-deep);color:var(--fixed)}
+.verdict .dot{width:8px;height:8px;border-radius:50%;background:currentColor}
+.rows{position:relative;display:grid;gap:10px}
+.row{position:relative;height:112px;border-radius:12px;overflow:hidden}
+.layer{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 18px;border-radius:12px}
+.layer.red{background:linear-gradient(90deg,var(--breach-deep),#1d0f0c);border:1px solid #5a1c17}
+.layer.green{background:linear-gradient(90deg,var(--fixed-deep),#0b1a10);border:1px solid #1E6B3A;clip-path:inset(0 calc((1 - var(--p)) * 100%) 0 0)}
+.layer .what{font:500 14px/1.3 var(--text);color:var(--ink-2)}
+.layer .what b{display:block;color:var(--ink);font:600 15px var(--mono);margin-bottom:2px}
+.layer .n{font:800 52px/1 var(--display);white-space:nowrap}
+.layer.red .n{color:var(--breach)}.layer.green .n{color:var(--fixed)}
+.scanline{position:absolute;top:54px;bottom:20px;width:2px;left:calc(20px + var(--p) * (100% - 40px));background:var(--fixed);box-shadow:0 0 18px 4px rgba(61,255,138,.45);opacity:calc(var(--p) * (1 - var(--p)) * 4)}
+.board-foot{display:flex;justify-content:space-between;align-items:center;margin-top:14px;font:500 13px var(--mono);color:var(--ink-3)}
+.replay{background:none;border:1px solid var(--line);color:var(--ink-2);font:600 13px var(--mono);padding:7px 12px;border-radius:8px;cursor:pointer}
+.replay:hover{color:var(--ink);border-color:var(--ink-3)}
+
+/* Problem */
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:56px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:28px}
+.card h3{font-size:22px;line-height:1.2;margin-bottom:10px}
+.card p{color:var(--ink-2);margin:0;font-size:16px}
+.card .tag{font:600 12px var(--mono);letter-spacing:.08em;color:var(--brand-light);text-transform:uppercase;display:block;margin-bottom:14px}
+.card a{color:var(--fixed)}
+
+/* Steps — numbered, annotated rail (structure after Stripe's annotated diagrams) */
+.steps{list-style:none;padding:0;margin:56px 0 0;display:grid;grid-template-columns:repeat(4,1fr);gap:0;counter-reset:s;position:relative}
+.steps li{position:relative;padding:0 22px 0 0}
+.steps li::before{counter-increment:s;content:"0" counter(s);display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;background:var(--panel-2);border:1px solid var(--line);font:700 14px var(--mono);color:var(--steel);margin-bottom:22px;position:relative;z-index:1}
+.steps li:last-child::before{color:var(--fixed);border-color:#1E6B3A;background:var(--fixed-deep)}
+.steps::after{content:"";position:absolute;top:22px;left:22px;right:22%;height:1px;background:linear-gradient(90deg,var(--breach) 0 70%,var(--fixed))}
+.steps h3{font-size:22px;margin-bottom:8px}
+.steps p{color:var(--ink-2);margin:0;font-size:16px}
+.steps code,.mono{font-family:var(--mono);font-size:.92em;color:var(--ink)}
+.figs{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:64px}
+figure{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px}
+figure img{width:100%;height:auto;display:block;border-radius:10px}
+figcaption{font-size:14px;color:var(--ink-3);padding:12px 4px 2px}
+figcaption b{color:var(--ink-2)}
+
+/* Results */
+.results{margin-top:48px;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--panel)}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:20px 24px;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+th{font:600 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);background:var(--panel-2)}
+td{font-size:17px}
+td.num{font:800 30px/1 var(--display);white-space:nowrap}
+td.before{color:var(--breach)}td.after{color:var(--fixed)}
+.foot{font-size:14px;color:var(--ink-3);margin-top:18px;max-width:80ch}
+
+/* Sponsors */
+.sponsors{display:grid;grid-template-columns:repeat(2,1fr);gap:20px;margin-top:56px}
+.sponsor{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:28px}
+.wordmark{font:700 26px var(--display);letter-spacing:-.01em;margin-bottom:10px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.pill{font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:4px 9px;border-radius:999px;border:1px solid var(--line);color:var(--ink-2)}
+.pill.wip{color:#E9C46A;border-color:#5a4a1f}
+.sponsor p{color:var(--ink-2);margin:0;font-size:16px}
+
+/* Limits */
+.limits{list-style:none;padding:0;margin:48px 0 0;display:grid;gap:14px;max-width:880px}
+.limits li{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:start;background:var(--panel);border:1px dashed var(--line);border-radius:14px;padding:20px 22px;color:var(--ink-2)}
+.limits li b{color:var(--ink)}
+
+footer{border-top:1px solid var(--line);padding:40px 0 56px;color:var(--ink-3);font-size:15px}
+footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;align-items:center}
+footer a{color:var(--ink-2)}
+
+@media (max-width:960px){
+  .hero-grid{grid-template-columns:1fr;gap:44px}
+  .cards{grid-template-columns:1fr}
+  .steps{grid-template-columns:1fr 1fr;row-gap:40px}
+  .steps::after{display:none}
+  .figs,.sponsors{grid-template-columns:1fr}
+}
+@media (max-width:600px){
+  body{font-size:16px}
+  .wrap{padding:0 16px}
+  section{padding:72px 0}
+  .hero{padding:48px 0 64px}
+  .navlinks{display:none}
+  .steps{grid-template-columns:1fr}
+  .layer .n{font-size:30px}
+  .layer .what{font-size:13px}
+  th,td{padding:14px 12px}
+  td{font-size:15px}
+  td.num{font-size:22px}
+  .row{height:96px}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.scanline{display:none}}
+</style>
+</head>
+<body>
+
+<nav aria-label="Main">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="assets/logo.svg" alt="" width="28" height="28">Doom</a>
+    <div class="navlinks">
+      <a href="#problem">Problem</a><a href="#how">How it works</a><a href="#results">Results</a><a href="#limits">Limits</a>
+    </div>
+  </div>
+</nav>
+
+<main id="top">
+<header class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <p class="eyebrow">Concurrency security testing</p>
+      <h1>Your app works for one user. <em>We test it with fifty.</em></h1>
+      <p class="sub">Paste your repo. A swarm of agents replays real breach patterns against a sandboxed copy, proves each hole with live evidence, patches it, and re-runs until green.</p>
+      <div class="btns">
+        <a class="btn primary" href="https://github.com/Brendan-Lim/Doom">View on GitHub</a>
+        <!-- TODO: dashboard URL — replace href="#dashboard" with the live dashboard link -->
+        <a class="btn ghost" href="#dashboard">Live dashboard</a>
+      </div>
+      <p class="fullname">Doom</p>
+    </div>
+
+    <div class="board" id="board" role="img" aria-label="Findings board. Before the patch: voucher redeemed 54 times, 25 user records readable without login. After the patch and re-run: voucher redeemed once, 0 records readable. Verdict green.">
+      <div class="board-head">
+        <span>Findings board · planted-bug test app</span>
+        <span class="verdict red" id="verdict" aria-hidden="true"><span class="dot"></span><span id="verdict-text">BROKEN</span></span>
+      </div>
+      <div class="rows" aria-hidden="true">
+        <div class="row">
+          <div class="layer red"><span class="what"><b>POST /api/redeem</b>One-time voucher, 54 parallel requests</span><span class="n">54×</span></div>
+          <div class="layer green"><span class="what"><b>POST /api/redeem</b>Patched, same 54 requests re-run</span><span class="n">1×</span></div>
+        </div>
+        <div class="row">
+          <div class="layer red"><span class="what"><b>GET /api/users</b>User records readable without login</span><span class="n">25</span></div>
+          <div class="layer green"><span class="what"><b>GET /api/users</b>Auth enforced, re-run</span><span class="n">0</span></div>
+        </div>
+      </div>
+      <div class="scanline" aria-hidden="true"></div>
+      <div class="board-foot">
+        <span id="board-status">Before patch</span>
+        <button class="replay" id="replay" type="button">Replay verdict</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<section id="problem">
+  <div class="wrap">
+    <p class="eyebrow">The problem</p>
+    <h2>AI-built apps are tested with one user.</h2>
+    <p class="lede">Race conditions and lost writes only show up under real concurrency. One tester clicking through the happy path never sees them. Fifty strangers on launch day do.</p>
+    <div class="cards">
+      <article class="card">
+        <span class="tag">Concurrency</span>
+        <h3>The bug needs a crowd</h3>
+        <p>Two requests read the same balance before either writes. Both succeed. Scanners that send one request at a time never trigger it.</p>
+      </article>
+      <article class="card">
+        <span class="tag">CVE-2025-48757</span>
+        <h3>170+ Lovable-built apps exposed data</h3>
+        <p>Weak row-level security let anyone read data that should have been private. <a href="https://nvd.nist.gov/vuln/detail/CVE-2025-48757">Read the NVD entry</a>.</p>
+      </article>
+      <article class="card">
+        <span class="tag">Starbucks, 2015</span>
+        <h3>Gift cards had this exact race</h3>
+        <p>A race condition let the same balance transfer run twice. The same shape of bug we replay against your app.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section id="how">
+  <div class="wrap">
+    <p class="eyebrow">How it works</p>
+    <h2>Find it, prove it, fix it, prove the fix.</h2>
+    <ol class="steps">
+      <li><h3>Scout</h3><p>Reads the shipped JS bundle and finds the one-time voucher code.</p></li>
+      <li><h3>Swarm</h3><p>Fires 54 synchronized requests at the same endpoint at once.</p></li>
+      <li><h3>Proof</h3><p>The findings board shows it live: voucher redeemed <span class="mono">54×</span>, <span class="mono">25</span> user records readable without login.</p></li>
+      <li><h3>Patch + re-run</h3><p>Redeemed <span class="mono">1×</span>, <span class="mono">0</span> records. Green.</p></li>
+    </ol>
+    <div class="figs">
+      <figure>
+        <img src="assets/img/board-red.png" alt="Screenshot of the live findings board in round 1: voucher redeemed 54 times, 25 records readable, both red" loading="lazy" width="1440" height="1000">
+        <figcaption><b>Real screenshot.</b> Round 1 on a Daytona sandbox: one voucher redeemed 54×.</figcaption>
+      </figure>
+      <figure>
+        <img src="assets/img/board-green.png" alt="Screenshot of the live findings board in round 2 after the patch: 1 redemption, 0 records, both green" loading="lazy" width="1440" height="1000">
+        <figcaption><b>Real screenshot.</b> Round 2, after Qwen wrote and applied the patch: redeemed 1×, 0 records readable. Green.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section id="results">
+  <div class="wrap">
+    <p class="eyebrow">Real results</p>
+    <h2>Verified today on a Daytona sandbox.</h2>
+    <div class="results">
+      <table>
+        <thead><tr><th scope="col">Measure</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
+        <tbody>
+          <tr><td>Voucher redemptions</td><td class="num before">54</td><td class="num after">1</td></tr>
+          <tr><td>User records readable without login</td><td class="num before">25</td><td class="num after">0</td></tr>
+          <tr><td>Full loop on a pre-warmed sandbox</td><td class="num" colspan="2">~36 s</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="foot">Measured on our planted-bug test app (Express + SQLite) running in a Daytona sandbox, 19 Dec 2026. Evidence: <span class="mono">runs/daytona-e2e-1549/board.json</span> in the repo.</p>
+  </div>
+</section>
+
+<section id="sponsors">
+  <div class="wrap">
+    <p class="eyebrow">Built on</p>
+    <h2>Every sponsor does real work.</h2>
+    <div class="sponsors">
+      <article class="sponsor"><div class="wordmark">Daytona</div><p>Every target app boots in its own sandbox (clone → <span class="mono">npm start</span> → preview URL), and is patched and restarted in place.</p></article>
+      <article class="sponsor"><div class="wordmark">Qwen Cloud <span class="pill wip">In integration</span></div><p>Plans which attack runs next, citing <span class="mono">file:line</span>, and writes the patch.</p></article>
+      <article class="sponsor"><div class="wordmark">Nosana <span class="pill wip">In integration</span></div><p>An open Qwen model on decentralized GPU judges responses for leaked personal data, so PII never goes to a third-party API.</p></article>
+      <article class="sponsor"><div class="wordmark">Alook</div><p>The team and our coding agents built this together in one shared room.</p></article>
+    </div>
+  </div>
+</section>
+
+<section id="limits">
+  <div class="wrap">
+    <p class="eyebrow">Honest limits</p>
+    <h2>Not built yet.</h2>
+    <ul class="limits">
+      <li><span class="pill">Swarm</span><span>On Daytona Tier 1 the 54 requests fire from the orchestrator, <b>not from 9 separate attacker sandboxes</b>. Tier 1 blocks sandbox-to-sandbox traffic; Tier 2 unlocks it.</span></li>
+      <li><span class="pill">Targets</span><span>Only <b>Express/Next + SQLite</b> apps that boot with <span class="mono">npm start</span>.</span></li>
+      <li><span class="pill wip">In integration</span><span><b>Qwen patching</b> and the <b>Nosana PII judge</b> are being wired in now.</span></li>
+    </ul>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Built at Daytona HackSprint SG, 19 Dec 2026.</span>
+    <a href="https://github.com/Brendan-Lim/Doom">github.com/Brendan-Lim/Doom</a>
+  </div>
+</footer>
+
+<script>
+(function(){
+  var board=document.getElementById('board'),verdict=document.getElementById('verdict'),
+      vtext=document.getElementById('verdict-text'),status=document.getElementById('board-status'),
+      btn=document.getElementById('replay');
+  var reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var raf=null;
+  function set(p){
+    board.style.setProperty('--p',p);
+    var green=p>=1;
+    verdict.className='verdict '+(green?'green':'red');
+    vtext.textContent=green?'FIXED':'BROKEN';
+    status.textContent=green?'After patch + re-run':(p>0?'Re-running…':'Before patch');
+  }
+  function play(){
+    if(raf)cancelAnimationFrame(raf);
+    if(reduce){set(1);return;}
+    set(0);
+    var hold=1400,dur=1800,t0=null;
+    function tick(t){
+      if(t0===null)t0=t;
+      var e=t-t0-hold;
+      if(e<0){raf=requestAnimationFrame(tick);return;}
+      var x=Math.min(e/dur,1),p=x<.5?2*x*x:1-Math.pow(-2*x+2,2)/2;
+      set(x>=1?1:p);
+      if(x<1)raf=requestAnimationFrame(tick);
+    }
+    raf=requestAnimationFrame(tick);
+  }
+  btn.addEventListener('click',play);
+  play();
+})();
+</script>
+</body>
+</html>

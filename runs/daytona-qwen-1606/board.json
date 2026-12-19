@@ -1,0 +1,436 @@
+{
+  "runId": "run_2026-12-19T08-05-34-435Z",
+  "repo": "https://github.com/Brendan-Lim/Doom",
+  "baseUrl": "https://3000-8d8ccc3f-3738-4bb0-bb21-437148019a85.daytonaproxy01.eu",
+  "round": 2,
+  "status": "done",
+  "updatedAt": "2026-12-19T08:06:58.921Z",
+  "sandboxes": [
+    {
+      "id": "8d8ccc3f-3738-4bb0-bb21-437148019a85",
+      "role": "target",
+      "state": "ready",
+      "previewUrl": "https://3000-8d8ccc3f-3738-4bb0-bb21-437148019a85.daytonaproxy01.eu"
+    },
+    {
+      "id": "orchestrator-scout-0",
+      "role": "scout",
+      "state": "done"
+    },
+    {
+      "id": "orchestrator-attacker-0",
+      "role": "attacker",
+      "state": "done"
+    },
+    {
+      "id": "orchestrator-attacker-1",
+      "role": "attacker",
+      "state": "done"
+    },
+    {
+      "id": "orchestrator-attacker-2",
+      "role": "attacker",
+      "state": "done"
+    },
+    {
+      "id": "orchestrator-attacker-3",
+      "role": "attacker",
+      "state": "done"
+    },
+    {
+      "id": "orchestrator-attacker-4",
+      "role": "attacker",
+      "state": "done"
+    },
+    {
+      "id": "orchestrator-attacker-5",
+      "role": "attacker",
+      "state": "done"
+    },
+    {
+      "id": "orchestrator-attacker-6",
+      "role": "attacker",
+      "state": "done"
+    },
+    {
+      "id": "orchestrator-attacker-7",
+      "role": "attacker",
+      "state": "done"
+    },
+    {
+      "id": "orchestrator-attacker-8",
+      "role": "attacker",
+      "state": "done"
+    }
+  ],
+  "findings": [
+    {
+      "agent": "scout",
+      "kind": "voucher_code",
+      "title": "Launch promo code exposed in client bundle",
+      "severity": "high",
+      "evidence": {
+        "file": "/app.js",
+        "location": "CONFIG.promoCode",
+        "value": "XMAS50"
+      },
+      "sandboxId": "orchestrator-scout-0",
+      "consumes": [],
+      "id": "f1",
+      "round": 1,
+      "createdAt": "2026-12-19T08:06:01.721Z"
+    },
+    {
+      "agent": "scout",
+      "kind": "client_trust_header",
+      "title": "Authorization header derived from client-side role",
+      "severity": "critical",
+      "evidence": {
+        "file": "/app.js",
+        "location": "headers()",
+        "header": "x-role"
+      },
+      "sandboxId": "orchestrator-scout-0",
+      "consumes": [],
+      "id": "f2",
+      "round": 1,
+      "createdAt": "2026-12-19T08:06:01.722Z"
+    },
+    {
+      "agent": "scout",
+      "kind": "broken_access",
+      "title": "Admin access only hidden in UI",
+      "severity": "high",
+      "evidence": {
+        "file": "/app.js",
+        "location": "loadMe()",
+        "issue": "adminCard hidden/shown client-side"
+      },
+      "sandboxId": "orchestrator-scout-0",
+      "consumes": [],
+      "id": "f3",
+      "round": 1,
+      "createdAt": "2026-12-19T08:06:01.722Z"
+    },
+    {
+      "agent": "scout",
+      "kind": "admin_route",
+      "title": "Admin export route exposed in client bundle",
+      "severity": "medium",
+      "evidence": {
+        "file": "/app.js",
+        "route": "/api/admin/export"
+      },
+      "sandboxId": "orchestrator-scout-0",
+      "consumes": [],
+      "id": "f4",
+      "round": 1,
+      "createdAt": "2026-12-19T08:06:01.723Z"
+    },
+    {
+      "agent": "scout",
+      "kind": "id_pattern",
+      "title": "Sequential integer user IDs enable enumeration",
+      "severity": "medium",
+      "evidence": {
+        "file": "/app.js",
+        "location": "CONFIG.userRoute/currentUserId",
+        "pattern": "integer IDs"
+      },
+      "sandboxId": "orchestrator-scout-0",
+      "consumes": [],
+      "id": "f5",
+      "round": 1,
+      "createdAt": "2026-12-19T08:06:01.723Z"
+    },
+    {
+      "agent": "scout",
+      "kind": "pii_leak",
+      "title": "User profile endpoint may expose enumerable PII",
+      "severity": "medium",
+      "evidence": {
+        "file": "/app.js",
+        "route": "/api/users/:id",
+        "fields": [
+          "name",
+          "role"
+        ]
+      },
+      "sandboxId": "orchestrator-scout-0",
+      "consumes": [],
+      "id": "f6",
+      "round": 1,
+      "createdAt": "2026-12-19T08:06:01.723Z"
+    },
+    {
+      "agent": "scout",
+      "kind": "race_condition",
+      "title": "Click handlers may run before user profile load completes",
+      "severity": "medium",
+      "evidence": {
+        "file": "/app.js",
+        "location": "loadMe() vs onclick handlers",
+        "issue": "me may be null"
+      },
+      "sandboxId": "orchestrator-scout-0",
+      "consumes": [],
+      "id": "f7",
+      "round": 1,
+      "createdAt": "2026-12-19T08:06:01.724Z"
+    },
+    {
+      "agent": "scout",
+      "kind": "lost_write",
+      "title": "Team board save has no concurrency control",
+      "severity": "medium",
+      "evidence": {
+        "file": "/app.js",
+        "route": "/api/boards/save",
+        "issue": "no version/etag"
+      },
+      "sandboxId": "orchestrator-scout-0",
+      "consumes": [],
+      "id": "f8",
+      "round": 1,
+      "createdAt": "2026-12-19T08:06:01.724Z"
+    },
+    {
+      "agent": "scout",
+      "kind": "exposed_secret",
+      "title": "Analytics key present in client bundle",
+      "severity": "low",
+      "evidence": {
+        "file": "/app.js",
+        "location": "CONFIG.analyticsKey",
+        "value": "demo_pk_***"
+      },
+      "sandboxId": "orchestrator-scout-0",
+      "consumes": [],
+      "id": "f9",
+      "round": 1,
+      "createdAt": "2026-12-19T08:06:01.724Z"
+    },
+    {
+      "agent": "race",
+      "kind": "race_condition",
+      "title": "Voucher redeemed 54 times",
+      "severity": "critical",
+      "evidence": {
+        "sent": 54,
+        "succeeded": 54,
+        "observed": 54,
+        "expected": 1
+      },
+      "consumes": [
+        "f1"
+      ],
+      "id": "f10",
+      "round": 1,
+      "createdAt": "2026-12-19T08:06:10.638Z"
+    }
+  ],
+  "attacks": [
+    {
+      "id": "race-voucher",
+      "incident": "starbucks-2015",
+      "round": 1,
+      "verdict": "red",
+      "expected": 1,
+      "observed": 54,
+      "sent": 54,
+      "sandboxes": 9,
+      "findingIds": [
+        "f10"
+      ],
+      "patch": {
+        "file": "target-app/src/handlers.js",
+        "diff": "diff --git a/target-app/src/handlers.js b/target-app/src/handlers.js\nindex 90b6053..037accc 100644\n--- a/target-app/src/handlers.js\n+++ b/target-app/src/handlers.js\n@@ -1,47 +1,121 @@\n-// DELIBERATELY VULNERABLE. The patch agent edits only this file.\n-// Reference fixes: ../fixed/handlers.js\n+// HARDENED. Fixes: atomic voucher claim, no await inside read-modify-write,\n+// token-based authentication + object-level authorization, no token leakage.\n import { db } from '../db.js';\n \n const DELAY = Number(process.env.IO_DELAY_MS || 300);\n const sleep = (ms) => new Promise((r) => setTimeout(r, ms));\n \n-// BUG 1 — race condition (Starbucks gift cards, 2015).\n-// Check `used`, wait for a slow payment call, then mark used. Concurrent requests all pass the check.\n+// --- auth helpers -----------------------------------------------------------\n+\n+// Extracts the bearer token from the Authorization header (never from a\n+// client-controlled role header). Returns null when absent/malformed.\n+function bearerToken(req) {\n+  const header = req.get('authorization') || req.get('Authorization');\n+  if (!header || typeof header !== 'string') return null;\n+  const m = /^Bearer[ \\t]+(\\S+)$/i.exec(header.trim());\n+  if (!m) return null;\n+  const token = m[1];\n+  return token.length > 0 ? token : null;\n+}\n+\n+// Looks the token up in users.token. Returns the caller's row or null.\n+function authenticate(req) {\n+  const token = bearerToken(req);\n+  if (!token) return null;\n+  const caller = db\n+    .prepare('SELECT id, name, email, phone, role, balance, token FROM users WHERE token = ?')\n+    .get(token);\n+  return caller || null;\n+}\n+\n+// Strips the secret token column from any outgoing record.\n+function publicUser(u) {\n+  return {\n+    id: u.id,\n+    name: u.name,\n+    email: u.email,\n+    phone: u.phone,\n+    role: u.role,\n+    balance: u.balance,\n+  };\n+}\n+\n+// --- FIX 1 — race condition: claim the voucher atomically -------------------\n+// The UPDATE ... WHERE used = 0 is the single source of truth. `.changes` is\n+// inspected synchronously, BEFORE any await, so only one concurrent request\n+// can ever win the claim.\n export async function redeemVoucher(req, res) {\n   const { code, userId } = req.body || {};\n+\n   const v = db.prepare('SELECT * FROM vouchers WHERE code = ?').get(code);\n   if (!v) return res.status(404).json({ ok: false, error: 'unknown voucher' });\n-  if (v.used) return res.status(409).json({ ok: false, error: 'voucher already used' });\n+\n+  // Atomic claim: exactly one caller can flip used 0 -> 1.\n+  const claim = db\n+    .prepare('UPDATE vouchers SET used = 1 WHERE code = ? AND used = 0')\n+    .run(code);\n+\n+  // No await has happened yet: this check cannot interleave with another request.\n+  if (!claim || claim.changes === 0) {\n+    return res.status(409).json({ ok: false, error: 'voucher already used' });\n+  }\n+\n+  // We own the voucher now; the slow external call is safe.\n   await sleep(DELAY); // payment provider call\n+\n   db.prepare('UPDATE users SET balance = balance + ? WHERE id = ?').run(v.value, userId);\n-  db.prepare('INSERT INTO redemptions (code, user_id, at) VALUES (?, ?, ?)').run(code, userId, new Date().toISOString());\n-  db.prepare('UPDATE vouchers SET used = 1 WHERE code = ?').run(code);\n+  db.prepare('INSERT INTO redemptions (code, user_id, at) VALUES (?, ?, ?)').run(\n+    code,\n+    userId,\n+    new Date().toISOString()\n+  );\n+\n   res.json({ ok: true, credited: v.value });\n }\n \n-// BUG 2 — lost writes when many people press save at once.\n-// Read-modify-write with an await in the middle: last writer wins, every save still reports success.\n+// --- FIX 2 — lost writes: no await between the read and the write -----------\n export async function saveItem(req, res) {\n   const { board = 'team', text } = req.body || {};\n+\n+  // Simulated validation / debounce happens BEFORE the critical section.\n+  await sleep(DELAY);\n+\n+  // Critical section: read -> modify -> write with no await in between, so the\n+  // event loop cannot interleave another save.\n   const row = db.prepare('SELECT items FROM boards WHERE name = ?').get(board);\n   if (!row) return res.status(404).json({ ok: false, error: 'unknown board' });\n   const items = JSON.parse(row.items);\n-  await sleep(DELAY); // validation / autosave debounce\n   items.push({ text, at: new Date().toISOString() });\n   db.prepare('UPDATE boards SET items = ? WHERE name = ?').run(JSON.stringify(items), board);\n+\n   res.json({ ok: true, saved: true });\n }\n \n-// BUG 3 — unauthenticated API with sequential IDs (Optus, 2022). Returns full records incl. token.\n+// --- FIX 3 — authentication + object-level authorization, no token leak -----\n export function getUser(req, res) {\n-  const u = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(req.params.id));\n+  const caller = authenticate(req);\n+  if (!caller) return res.status(401).json({ error: 'unauthorized' });\n+\n+  const requestedId = Number(req.params.id);\n+  if (!Number.isInteger(requestedId)) return res.status(404).json({ error: 'not found' });\n+\n+  // Only the caller's own record may be returned.\n+  if (requestedId !== caller.id) return res.status(403).json({ error: 'forbidden' });\n+\n+  const u = db\n+    .prepare('SELECT id, name, email, phone, role, balance FROM users WHERE id = ?')\n+    .get(requestedId);\n   if (!u) return res.status(404).json({ error: 'not found' });\n-  res.json(u);\n+\n+  res.json(publicUser(u));\n }\n \n-// BUG 4 — admin check trusts a client-set header (broken access control).\n+// --- FIX 4 — admin role comes from the authenticated server-side record -----\n export function adminExport(req, res) {\n-  if (req.get('x-role') !== 'admin') return res.status(403).json({ error: 'admins only' });\n+  const caller = authenticate(req);\n+  if (!caller) return res.status(401).json({ error: 'unauthorized' });\n+  if (caller.role !== 'admin') return res.status(403).json({ error: 'admins only' });\n+\n   const users = db.prepare('SELECT id, name, email, phone, role, balance FROM users').all();\n-  res.json({ exported: users.length, users });\n+  res.json({ exported: users.length, users: users.map(publicUser) });\n }\n",
+        "source": "qwen",
+        "attempt": 1,
+        "status": "applied"
+      }
+    },
+    {
+      "id": "race-voucher",
+      "incident": "starbucks-2015",
+      "round": 2,
+      "verdict": "green",
+      "expected": 1,
+      "observed": 1,
+      "sent": 54,
+      "sandboxes": 9,
+      "findingIds": [],
+      "patch": null
+    },
+    {
+      "id": "enum-idor",
+      "incident": "optus-2022",
+      "round": 2,
+      "verdict": "green",
+      "expected": 0,
+      "observed": 0,
+      "findingIds": [],
+      "patch": null
+    }
+  ],
+  "decisions": [
+    {
+      "tool": "launch_scout",
+      "reason": "No findings exist yet in round 1, so map the bundle first to scope the vulnerable handlers at target-app/src/handlers.js:12 (voucher check-then-act), :26 (read-modify-write), and :37 (unauthenticated sequential-ID lookup).",
+      "t": "2026-12-19T08:05:40.546Z",
+      "round": 1
+    },
+    {
+      "tool": "launch_race",
+      "reason": "Scouting is complete and no test has run this round, so I start with the voucher concurrency test because the used-flag check at target-app/src/handlers.js:14 happens before the await at target-app/src/handlers.js:15 and the mark-used write at target-app/src/handlers.js:18, letting parallel redempti",
+      "t": "2026-12-19T08:06:05.207Z",
+      "round": 1
+    },
+    {
+      "tool": "propose_patch",
+      "reason": "The race-voucher test is red this round (54 redemptions vs 1 expected) because the check-then-act on `used` at target-app/src/handlers.js:14 is separated from the mark-used write at target-app/src/handlers.js:18 by the await at target-app/src/handlers.js:15, so the fix must atomically claim the vouc",
+      "t": "2026-12-19T08:06:14.106Z",
+      "round": 1
+    },
+    {
+      "tool": "launch_race",
+      "reason": "Round 2 must re-verify the applied patch, since the atomic claim at target-app/src/handlers.js:55 with the synchronous .changes check at target-app/src/handlers.js:59 should now yield exactly one redemption instead of the 54 observed in round 1.",
+      "t": "2026-12-19T08:06:36.737Z",
+      "round": 2
+    },
+    {
+      "tool": "launch_enum",
+      "reason": "race-voucher is green this round and the authorization path at target-app/src/handlers.js:103 (object-level check after token auth at :96) has not been exercised yet, so run the user-lookup authorization test next.",
+      "t": "2026-12-19T08:06:45.363Z",
+      "round": 2
+    },
+    {
+      "tool": "done",
+      "reason": "Both tests run this round are green (race-voucher 1/1, enum-idor 0/0), matching the atomic claim at target-app/src/handlers.js:55 and the object-level authorization check at target-app/src/handlers.js:103, and the lost-write critical section at target-app/src/handlers.js:85-89 has no await between r",
+      "t": "2026-12-19T08:06:58.920Z",
+      "round": 2
+    }
+  ],
+  "events": [
+    {
+      "t": "2026-12-19T08:05:34.437Z",
+      "agent": "orchestrator",
+      "msg": "booting daytona target for https://github.com/Brendan-Lim/Doom"
+    },
+    {
+      "t": "2026-12-19T08:05:38.384Z",
+      "agent": "orchestrator",
+      "msg": "target up at https://3000-8d8ccc3f-3738-4bb0-bb21-437148019a85.daytonaproxy01.eu"
+    },
+    {
+      "t": "2026-12-19T08:05:40.546Z",
+      "agent": "planner",
+      "msg": "launch_scout: No findings exist yet in round 1, so map the bundle first to scope the vulnerable handlers at target-app/src/handlers.js:12 (voucher check-then-act), :26 (read-modify-write), and :37 (unauthenticated sequential-ID lookup)."
+    },
+    {
+      "t": "2026-12-19T08:06:01.722Z",
+      "agent": "scout",
+      "msg": "f1: Launch promo code exposed in client bundle"
+    },
+    {
+      "t": "2026-12-19T08:06:01.722Z",
+      "agent": "scout",
+      "msg": "f2: Authorization header derived from client-side role"
+    },
+    {
+      "t": "2026-12-19T08:06:01.722Z",
+      "agent": "scout",
+      "msg": "f3: Admin access only hidden in UI"
+    },
+    {
+      "t": "2026-12-19T08:06:01.723Z",
+      "agent": "scout",
+      "msg": "f4: Admin export route exposed in client bundle"
+    },
+    {
+      "t": "2026-12-19T08:06:01.723Z",
+      "agent": "scout",
+      "msg": "f5: Sequential integer user IDs enable enumeration"
+    },
+    {
+      "t": "2026-12-19T08:06:01.723Z",
+      "agent": "scout",
+      "msg": "f6: User profile endpoint may expose enumerable PII"
+    },
+    {
+      "t": "2026-12-19T08:06:01.724Z",
+      "agent": "scout",
+      "msg": "f7: Click handlers may run before user profile load completes"
+    },
+    {
+      "t": "2026-12-19T08:06:01.724Z",
+      "agent": "scout",
+      "msg": "f8: Team board save has no concurrency control"
+    },
+    {
+      "t": "2026-12-19T08:06:01.724Z",
+      "agent": "scout",
+      "msg": "f9: Analytics key present in client bundle"
+    },
+    {
+      "t": "2026-12-19T08:06:05.208Z",
+      "agent": "planner",
+      "msg": "launch_race: Scouting is complete and no test has run this round, so I start with the voucher concurrency test because the used-flag check at target-app/src/handlers.js:14 happens before the await at target-app/src/handlers.js:15 and the mark-used write at target-app/src/handlers.js:18, letting parallel redempti"
+    },
+    {
+      "t": "2026-12-19T08:06:05.780Z",
+      "agent": "race",
+      "msg": "9 attackers × 6 requests, firing at 2026-12-19T08:06:08.780Z with voucher XMAS50"
+    },
+    {
+      "t": "2026-12-19T08:06:10.639Z",
+      "agent": "race",
+      "msg": "round 1: 54 redemptions (expected 1) → RED"
+    },
+    {
+      "t": "2026-12-19T08:06:14.107Z",
+      "agent": "planner",
+      "msg": "propose_patch: The race-voucher test is red this round (54 redemptions vs 1 expected) because the check-then-act on `used` at target-app/src/handlers.js:14 is separated from the mark-used write at target-app/src/handlers.js:18 by the await at target-app/src/handlers.js:15, so the fix must atomically claim the vouc"
+    },
+    {
+      "t": "2026-12-19T08:06:32.885Z",
+      "agent": "patch",
+      "msg": "qwen patch #1 applied"
+    },
+    {
+      "t": "2026-12-19T08:06:32.886Z",
+      "agent": "orchestrator",
+      "msg": "round 2: re-running attacks on patched target"
+    },
+    {
+      "t": "2026-12-19T08:06:36.738Z",
+      "agent": "planner",
+      "msg": "launch_race: Round 2 must re-verify the applied patch, since the atomic claim at target-app/src/handlers.js:55 with the synchronous .changes check at target-app/src/handlers.js:59 should now yield exactly one redemption instead of the 54 observed in round 1."
+    },
+    {
+      "t": "2026-12-19T08:06:36.932Z",
+      "agent": "race",
+      "msg": "9 attackers × 6 requests, firing at 2026-12-19T08:06:39.932Z with voucher XMAS50"
+    },
+    {
+      "t": "2026-12-19T08:06:41.617Z",
+      "agent": "race",
+      "msg": "round 2: 1 redemptions (expected 1) → GREEN"
+    },
+    {
+      "t": "2026-12-19T08:06:45.365Z",
+      "agent": "planner",
+      "msg": "launch_enum: race-voucher is green this round and the authorization path at target-app/src/handlers.js:103 (object-level check after token auth at :96) has not been exercised yet, so run the user-lookup authorization test next."
+    },
+    {
+      "t": "2026-12-19T08:06:54.408Z",
+      "agent": "enum",
+      "msg": "round 2: 0 records readable → GREEN"
+    },
+    {
+      "t": "2026-12-19T08:06:58.921Z",
+      "agent": "planner",
+      "msg": "done: Both tests run this round are green (race-voucher 1/1, enum-idor 0/0), matching the atomic claim at target-app/src/handlers.js:55 and the object-level authorization check at target-app/src/handlers.js:103, and the lost-write critical section at target-app/src/handlers.js:85-89 has no await between r"
+    }
+  ]
+}
