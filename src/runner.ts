@@ -45,7 +45,7 @@ export function daytonaRunner(workers = (process.env.WORKERS || 'local') as 'loc
     writeFile: (rel, c) => D.writeFile(t, rel, c),
     applyDiff: (d) => D.applyPatch(t, d),
     restart: () => D.restart(t),
-    teardown: () => D.teardown(all),
+    teardown: () => D.teardown(process.env.TARGET_ID ? all.filter((s) => s !== t.sandbox) : all), // keep pre-warmed target
   };
 }
 

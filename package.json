@@ -4,7 +4,10 @@
   "type": "module",
   "scripts": {
     "run": "tsx src/orchestrator.ts",
-    "hello": "tsx src/sponsors/daytona.ts --hello"
+    "hello": "node --env-file=.env.local --import tsx src/sponsors/daytona.ts --hello",
+    "prewarm": "node --env-file=.env.local --import tsx src/sponsors/daytona.ts --prewarm",
+    "demo": "node --env-file=.env.local --import tsx src/orchestrator.ts",
+    "local": "LOCAL=1 tsx src/orchestrator.ts"
   },
   "engines": { "node": ">=22.15" },
   "dependencies": { "@daytona/sdk": "2.17.0" },

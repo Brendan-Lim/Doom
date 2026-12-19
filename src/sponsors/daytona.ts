@@ -29,6 +29,17 @@ async function create(labels: Record<string, string>, extra: Record<string, unkn
 
 /** Clone the repo into a fresh sandbox, install, start in the background, return a public preview URL. */
 export async function bootTarget(repo: string, subdir = process.env.TARGET_SUBDIR ?? 'target-app'): Promise<Target> {
+  // Pre-warmed target for the stage: TARGET_ID=<sandbox id> reuses it (fresh code via git checkout + restart).
+  if (process.env.TARGET_ID) {
+    const sb = await client().get(process.env.TARGET_ID);
+    if (sb.state !== 'started') await sb.start(60);
+    const dir = subdir ? `${APP_DIR}/${subdir}` : APP_DIR;
+    await sh(sb, 'git checkout -- . && git pull -q || true', APP_DIR);
+    const link = await sb.getPreviewLink(PORT);
+    const t: Target = { sandbox: sb, url: link.url.replace(/\/$/, ''), token: (link as any).token, subdir: dir };
+    await restart(t);
+    return t;
+  }
   const sb = await create({ role: 'target' }, { public: true });
   await sb.git.clone(repo, APP_DIR, undefined, undefined, undefined, undefined, undefined, 1);
   const dir = subdir ? `${APP_DIR}/${subdir}` : APP_DIR;
@@ -108,6 +119,14 @@ export async function runEverywhere<T>(sbs: Sandbox[], script: string, env: (i: 
 
 export async function teardown(sbs: (Sandbox | undefined)[]) {
   await Promise.allSettled(sbs.filter(Boolean).map((s) => s!.delete()));
+}
+
+// `npm run prewarm -- <repo>`: boot a target and leave it running; prints TARGET_ID for the stage run.
+if (process.argv.includes('--prewarm')) {
+  const repo = process.argv.find((a) => a.startsWith('http')) || 'https://github.com/Brendan-Lim/Doom';
+  const t = await bootTarget(repo);
+  await t.sandbox.setAutostopInterval(0);
+  console.log(`TARGET_ID=${t.sandbox.id}\nurl ${t.url}`);
 }
 
 // `npm run hello -- <repo>`: smoke test. Boot target, reach it from a second sandbox, tear down.
