@@ -1,0 +1,19 @@
+{
+  "name": "target-app",
+  "private": true,
+  "type": "module",
+  "description": "Deliberately vulnerable demo app. Run only inside a sandbox.",
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server.js",
+    "start:fixed": "FIXED=1 node --disable-warning=ExperimentalWarning server.js"
+  },
+  "engines": {
+    "node": ">=22.5"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  },
+  "optionalDependencies": {
+    "better-sqlite3": "^11.7.0"
+  }
+}

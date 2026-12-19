@@ -1,0 +1,12 @@
+{
+  "name": "breach-replay",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "run": "tsx src/orchestrator.ts",
+    "hello": "tsx src/sponsors/daytona.ts --hello"
+  },
+  "engines": { "node": ">=22.15" },
+  "dependencies": { "@daytona/sdk": "2.17.0" },
+  "devDependencies": { "tsx": "^4.19.2", "typescript": "^5.7.2", "@types/node": "^22.10.0" }
+}
