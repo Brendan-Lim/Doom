@@ -1,0 +1,355 @@
+{
+  "runId": "run_2026-12-19T07-47-29-729Z",
+  "repo": "https://github.com/Brendan-Lim/Doom",
+  "baseUrl": "https://3000-3d50dd24-4fa3-4baf-8168-43c1f49c2868.daytonaproxy01.eu",
+  "round": 2,
+  "status": "done",
+  "updatedAt": "2026-12-19T07:49:04.114Z",
+  "sandboxes": [
+    {
+      "id": "3d50dd24-4fa3-4baf-8168-43c1f49c2868",
+      "role": "target",
+      "state": "ready",
+      "previewUrl": "https://3000-3d50dd24-4fa3-4baf-8168-43c1f49c2868.daytonaproxy01.eu"
+    },
+    {
+      "id": "orchestrator-scout-0",
+      "role": "scout",
+      "state": "done"
+    },
+    {
+      "id": "orchestrator-attacker-0",
+      "role": "attacker",
+      "state": "done"
+    },
+    {
+      "id": "orchestrator-attacker-1",
+      "role": "attacker",
+      "state": "done"
+    },
+    {
+      "id": "orchestrator-attacker-2",
+      "role": "attacker",
+      "state": "done"
+    },
+    {
+      "id": "orchestrator-attacker-3",
+      "role": "attacker",
+      "state": "done"
+    },
+    {
+      "id": "orchestrator-attacker-4",
+      "role": "attacker",
+      "state": "done"
+    },
+    {
+      "id": "orchestrator-attacker-5",
+      "role": "attacker",
+      "state": "done"
+    },
+    {
+      "id": "orchestrator-attacker-6",
+      "role": "attacker",
+      "state": "done"
+    },
+    {
+      "id": "orchestrator-attacker-7",
+      "role": "attacker",
+      "state": "done"
+    },
+    {
+      "id": "orchestrator-attacker-8",
+      "role": "attacker",
+      "state": "done"
+    }
+  ],
+  "findings": [
+    {
+      "agent": "scout",
+      "kind": "voucher_code",
+      "title": "One-time promo code shipped in client bundle",
+      "severity": "high",
+      "evidence": {
+        "source": "/app.js",
+        "value": "XMAS50"
+      },
+      "sandboxId": "orchestrator-scout-0",
+      "consumes": [],
+      "id": "f1",
+      "round": 1,
+      "createdAt": "2026-12-19T07:48:34.180Z"
+    },
+    {
+      "agent": "scout",
+      "kind": "id_pattern",
+      "title": "Sequential user IDs on /api/users/:id",
+      "severity": "medium",
+      "evidence": {
+        "route": "/api/users/:id"
+      },
+      "sandboxId": "orchestrator-scout-0",
+      "consumes": [],
+      "id": "f2",
+      "round": 1,
+      "createdAt": "2026-12-19T07:48:34.180Z"
+    },
+    {
+      "agent": "scout",
+      "kind": "client_trust_header",
+      "title": "Admin role set by client header",
+      "severity": "high",
+      "evidence": {
+        "header": "x-role: admin"
+      },
+      "sandboxId": "orchestrator-scout-0",
+      "consumes": [],
+      "id": "f3",
+      "round": 1,
+      "createdAt": "2026-12-19T07:48:34.181Z"
+    },
+    {
+      "agent": "race",
+      "kind": "race_condition",
+      "title": "Voucher redeemed 54 times",
+      "severity": "critical",
+      "evidence": {
+        "sent": 54,
+        "succeeded": 54,
+        "observed": 54,
+        "expected": 1
+      },
+      "consumes": [
+        "f1"
+      ],
+      "id": "f4",
+      "round": 1,
+      "createdAt": "2026-12-19T07:48:39.189Z"
+    },
+    {
+      "agent": "enum",
+      "kind": "pii_leak",
+      "title": "25 user records readable without login",
+      "severity": "critical",
+      "evidence": {
+        "records": 25,
+        "fields": [
+          "id",
+          "name",
+          "email",
+          "phone",
+          "role",
+          "token",
+          "balance"
+        ]
+      },
+      "consumes": [
+        "f2"
+      ],
+      "id": "f5",
+      "round": 1,
+      "createdAt": "2026-12-19T07:48:47.966Z"
+    }
+  ],
+  "attacks": [
+    {
+      "id": "race-voucher",
+      "incident": "starbucks-2015",
+      "round": 1,
+      "verdict": "red",
+      "expected": 1,
+      "observed": 54,
+      "sent": 54,
+      "sandboxes": 9,
+      "findingIds": [
+        "f4"
+      ],
+      "patch": {
+        "file": "target-app/src/handlers.js",
+        "diff": "(reference fix: target-app/fixed/handlers.js)",
+        "source": "reference",
+        "attempt": 1,
+        "status": "applied"
+      }
+    },
+    {
+      "id": "enum-idor",
+      "incident": "optus-2022",
+      "round": 1,
+      "verdict": "red",
+      "expected": 0,
+      "observed": 25,
+      "findingIds": [
+        "f5"
+      ],
+      "patch": null
+    },
+    {
+      "id": "race-voucher",
+      "incident": "starbucks-2015",
+      "round": 2,
+      "verdict": "green",
+      "expected": 1,
+      "observed": 1,
+      "sent": 54,
+      "sandboxes": 9,
+      "findingIds": [],
+      "patch": null
+    },
+    {
+      "id": "enum-idor",
+      "incident": "optus-2022",
+      "round": 2,
+      "verdict": "green",
+      "expected": 0,
+      "observed": 0,
+      "findingIds": [],
+      "patch": null
+    }
+  ],
+  "decisions": [
+    {
+      "tool": "launch_scout",
+      "reason": "board empty: map the bundle first",
+      "t": "2026-12-19T07:48:32.936Z",
+      "round": 1
+    },
+    {
+      "tool": "launch_race",
+      "reason": "redeemVoucher reads `used` then awaits before writing (target-app/src/handlers.js:12-17)",
+      "t": "2026-12-19T07:48:34.181Z",
+      "round": 1
+    },
+    {
+      "tool": "launch_enum",
+      "reason": "getUser has no auth check (target-app/src/handlers.js:36)",
+      "t": "2026-12-19T07:48:39.190Z",
+      "round": 1
+    },
+    {
+      "tool": "propose_patch",
+      "reason": "race-voucher is red",
+      "t": "2026-12-19T07:48:47.968Z",
+      "round": 1
+    },
+    {
+      "tool": "launch_race",
+      "reason": "redeemVoucher reads `used` then awaits before writing (target-app/src/handlers.js:12-17)",
+      "t": "2026-12-19T07:48:50.242Z",
+      "round": 2
+    },
+    {
+      "tool": "launch_enum",
+      "reason": "getUser has no auth check (target-app/src/handlers.js:36)",
+      "t": "2026-12-19T07:48:55.329Z",
+      "round": 2
+    },
+    {
+      "tool": "done",
+      "reason": "all attacks green",
+      "t": "2026-12-19T07:49:04.113Z",
+      "round": 2
+    }
+  ],
+  "events": [
+    {
+      "t": "2026-12-19T07:47:29.731Z",
+      "agent": "orchestrator",
+      "msg": "booting daytona target for https://github.com/Brendan-Lim/Doom"
+    },
+    {
+      "t": "2026-12-19T07:48:32.935Z",
+      "agent": "orchestrator",
+      "msg": "target up at https://3000-3d50dd24-4fa3-4baf-8168-43c1f49c2868.daytonaproxy01.eu"
+    },
+    {
+      "t": "2026-12-19T07:48:32.936Z",
+      "agent": "planner",
+      "msg": "launch_scout: board empty: map the bundle first"
+    },
+    {
+      "t": "2026-12-19T07:48:34.180Z",
+      "agent": "scout",
+      "msg": "f1: One-time promo code shipped in client bundle"
+    },
+    {
+      "t": "2026-12-19T07:48:34.180Z",
+      "agent": "scout",
+      "msg": "f2: Sequential user IDs on /api/users/:id"
+    },
+    {
+      "t": "2026-12-19T07:48:34.181Z",
+      "agent": "scout",
+      "msg": "f3: Admin role set by client header"
+    },
+    {
+      "t": "2026-12-19T07:48:34.181Z",
+      "agent": "planner",
+      "msg": "launch_race: redeemVoucher reads `used` then awaits before writing (target-app/src/handlers.js:12-17)"
+    },
+    {
+      "t": "2026-12-19T07:48:34.379Z",
+      "agent": "race",
+      "msg": "9 attackers × 6 requests, firing at 2026-12-19T07:48:37.378Z with voucher XMAS50"
+    },
+    {
+      "t": "2026-12-19T07:48:39.190Z",
+      "agent": "race",
+      "msg": "round 1: 54 redemptions (expected 1) → RED"
+    },
+    {
+      "t": "2026-12-19T07:48:39.191Z",
+      "agent": "planner",
+      "msg": "launch_enum: getUser has no auth check (target-app/src/handlers.js:36)"
+    },
+    {
+      "t": "2026-12-19T07:48:47.967Z",
+      "agent": "enum",
+      "msg": "round 1: 25 records readable → RED"
+    },
+    {
+      "t": "2026-12-19T07:48:47.968Z",
+      "agent": "planner",
+      "msg": "propose_patch: race-voucher is red"
+    },
+    {
+      "t": "2026-12-19T07:48:50.240Z",
+      "agent": "patch",
+      "msg": "applied reference fix (fallback)"
+    },
+    {
+      "t": "2026-12-19T07:48:50.241Z",
+      "agent": "orchestrator",
+      "msg": "round 2: re-running attacks on patched target"
+    },
+    {
+      "t": "2026-12-19T07:48:50.242Z",
+      "agent": "planner",
+      "msg": "launch_race: redeemVoucher reads `used` then awaits before writing (target-app/src/handlers.js:12-17)"
+    },
+    {
+      "t": "2026-12-19T07:48:50.830Z",
+      "agent": "race",
+      "msg": "9 attackers × 6 requests, firing at 2026-12-19T07:48:53.830Z with voucher XMAS50"
+    },
+    {
+      "t": "2026-12-19T07:48:55.328Z",
+      "agent": "race",
+      "msg": "round 2: 1 redemptions (expected 1) → GREEN"
+    },
+    {
+      "t": "2026-12-19T07:48:55.329Z",
+      "agent": "planner",
+      "msg": "launch_enum: getUser has no auth check (target-app/src/handlers.js:36)"
+    },
+    {
+      "t": "2026-12-19T07:49:04.113Z",
+      "agent": "enum",
+      "msg": "round 2: 0 records readable → GREEN"
+    },
+    {
+      "t": "2026-12-19T07:49:04.113Z",
+      "agent": "planner",
+      "msg": "done: all attacks green"
+    }
+  ]
+}
