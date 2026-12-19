@@ -18,7 +18,7 @@ const HANDLER = 'target-app/src/handlers.js';
 async function load<T>(path: string, name: string): Promise<T | undefined> {
   try { return (await import(path))[name] as T; } catch (e: any) { console.warn(`[orchestrator] ${path} not available: ${e.message?.split('\n')[0]}`); return undefined; }
 }
-const qwen = await load<QwenApi>('./sponsors/qwen.js', 'qwen');
+const qwen = (await load<QwenApi>('./sponsors/qwen.js', 'qwen')) ?? (await load<QwenApi>('./sponsors/qwen-lite.js', 'qwen'));
 const nosana = await load<NosanaJudge>('./sponsors/nosana.js', 'nosana');
 
 const store = new BoardStore(newBoard(repo));
@@ -58,6 +58,9 @@ async function scout() {
     if (bundle.includes('/api/users/${id}')) found.push({ agent: 'scout', kind: 'id_pattern', title: 'Sequential user IDs on /api/users/:id', severity: 'medium', evidence: { route: '/api/users/:id' } });
     if (bundle.includes('x-role')) found.push({ agent: 'scout', kind: 'client_trust_header', title: 'Admin role set by client header', severity: 'high', evidence: { header: 'x-role: admin' } });
   }
+  // Models mask secrets ("XMAS**"); the attack needs the literal value from the bundle.
+  const literal = bundle.match(/promoCode:\s*'([^']+)'/)?.[1];
+  for (const f of found) if (f.kind === 'voucher_code' && literal) f.evidence = { ...f.evidence, value: literal };
   for (const f of found) {
     const full = store.addFinding({ ...f, sandboxId: h.id, consumes: [] });
     if (f.kind === 'voucher_code' && typeof f.evidence.value === 'string') voucher = f.evidence.value;
@@ -85,7 +88,7 @@ async function race(): Promise<Attack> {
   const succeeded = outs.flatMap((o) => ('statuses' in o ? o.statuses : [])).filter((s) => s === 200).length;
   const t = await truth();
   a.observed = t?.voucher?.redemptions ?? succeeded;
-  a.verdict = (a.observed ?? 0) > a.expected ? 'red' : 'green';
+  a.verdict = a.observed === a.expected ? 'green' : 'red'; // 0 = over-fixed (legit redeem broken) is also a failure
   if (a.verdict === 'red') {
     const f = store.addFinding({ agent: 'race', kind: 'race_condition', title: `Voucher redeemed ${a.observed} times`, severity: 'critical',
       evidence: { sent: a.sent, succeeded, observed: a.observed, expected: 1 }, consumes: codeFinding ? [codeFinding.id] : [] });

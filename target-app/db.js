@@ -30,3 +30,11 @@ export function reset() {
 }
 
 reset();
+
+// better-sqlite3-style db.transaction(fn) for node:sqlite, so common patch idioms work on both.
+if (typeof db.transaction !== 'function') {
+  db.transaction = (fn) => (...args) => {
+    db.exec('BEGIN');
+    try { const r = fn(...args); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; }
+  };
+}
