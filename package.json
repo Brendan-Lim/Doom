@@ -7,7 +7,8 @@
     "hello": "node --env-file=.env.local --import tsx src/sponsors/daytona.ts --hello",
     "prewarm": "node --env-file=.env.local --import tsx src/sponsors/daytona.ts --prewarm",
     "demo": "node --env-file=.env.local --import tsx src/orchestrator.ts",
-    "local": "LOCAL=1 tsx src/orchestrator.ts"
+    "local": "LOCAL=1 tsx src/orchestrator.ts",
+    "board": "tsx src/serve-board.ts"
   },
   "engines": { "node": ">=22.15" },
   "dependencies": { "@daytona/sdk": "2.17.0" },
