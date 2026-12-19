@@ -30,8 +30,9 @@ createServer((req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Cache-Control', 'no-store');
   if (req.url?.startsWith('/board')) { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(B)); }
+  else if (req.url === '/' || req.url?.startsWith('/?')) { res.setHeader('content-type', 'text/html'); res.end(readFileSync(new URL('./board-view.html', import.meta.url))); }
   else { res.statusCode = 404; res.end('GET /board'); }
-}).listen(port, () => console.log(`board on http://localhost:${port}/board`));
+}).listen(port, () => console.log(`board view http://localhost:${port}/  ·  JSON http://localhost:${port}/board`));
 
 const r: Runner = process.env.LOCAL === '1' ? localRunner() : daytonaRunner();
 const env = (extra: Record<string, string> = {}) => ({ URL: r.url, TOKEN: r.token ?? '', ...extra });
