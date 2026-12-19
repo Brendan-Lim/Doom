@@ -148,6 +148,10 @@ async function patch(a: Attack) {
 
 async function plan(): Promise<{ tool: PlannerTool; attackId?: AttackId; reason: string }> {
   const red = B.attacks.filter((x) => x.round === B.round && x.verdict === 'red');
+  // Coverage rule: every attack runs at least once per round before patching/finishing.
+  const ranNow = (id: AttackId) => B.attacks.some((x) => x.id === id && x.round === B.round);
+  if (B.findings.length && ranNow('race-voucher') && !ranNow('enum-idor'))
+    return { tool: 'launch_enum', reason: 'coverage rule: records check runs every round (target-app/src/handlers.js getUser)' };
   if (qwen) {
     try { return await qwen.plan(B, { [HANDLER]: await r.readFile(HANDLER) }); }
     catch (e: any) { store.log('planner', `qwen.plan failed, fallback: ${e.message?.slice(0, 120)}`); }
