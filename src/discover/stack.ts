@@ -1,0 +1,174 @@
+// Stack detection: from a source-tree snapshot, decide how to boot the app.
+// Pure (no I/O), so it is unit-tested and runs the same for Daytona and local targets.
+// A repo can override any of it with doom.json (at the repo root or in the app folder).
+
+export interface Tree { files: string[]; contents: Record<string, string> }
+
+export interface DbConfig { kind: 'sqlite'; path: string }
+export interface DoomConfig {
+  dir?: string;               // app folder relative to the repo root
+  install?: string;
+  setup?: string[];           // run after install, before start (migrations, seed)
+  build?: string;
+  start?: string;
+  port?: number;
+  health?: string;            // path that answers once the app is up (default "/")
+  env?: Record<string, string>;
+  db?: DbConfig;
+  reset?: string;             // command that restores test data between rounds
+  auth?: { header: string; value: string }; // test-user credentials for routes behind login
+}
+
+export type Framework = 'next' | 'nest' | 'fastify' | 'express' | 'koa' | 'hono' | 'node';
+export type PackageManager = 'npm' | 'pnpm' | 'yarn' | 'bun';
+
+export interface Stack {
+  dir: string;                // '' = repo root
+  pm: PackageManager;
+  framework: Framework;
+  install: string;
+  setup: string[];
+  build?: string;
+  start: string;
+  port: number;
+  health: string;
+  env: Record<string, string>;
+  config: DoomConfig;         // doom.json as found (may be empty)
+  notes: string[];            // decisions worth showing on the board
+}
+
+/** The app cannot be booted; `message` is shown on the board as is. */
+export class BootError extends Error { constructor(message: string) { super(message); this.name = 'BootError'; } }
+
+const SERVER_DEPS: [string, Framework][] = [
+  ['next', 'next'], ['@nestjs/core', 'nest'], ['fastify', 'fastify'], ['express', 'express'], ['koa', 'koa'], ['hono', 'hono'],
+];
+const FRONTEND_ONLY = ['vite', 'react-scripts', '@vitejs/plugin-react', 'parcel', 'astro'];
+const HOSTED_BACKENDS = ['@supabase/supabase-js', 'firebase', 'convex', '@clerk/clerk-react', 'appwrite'];
+
+const join = (dir: string, f: string) => (dir ? `${dir}/${f}` : f);
+const parentOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
+
+function readJson(tree: Tree, path: string): any {
+  const s = tree.contents[path];
+  if (s == null) return undefined;
+  try { return JSON.parse(s); } catch { throw new BootError(`${path} is not valid JSON.`); }
+}
+
+function deps(pkg: any): Record<string, string> {
+  return { ...(pkg?.dependencies ?? {}), ...(pkg?.devDependencies ?? {}), ...(pkg?.optionalDependencies ?? {}) };
+}
+
+function frameworkOf(pkg: any): Framework {
+  const d = deps(pkg);
+  for (const [name, fw] of SERVER_DEPS) if (d[name]) return fw;
+  return 'node';
+}
+
+/** Score a package.json folder as "the app to boot". Higher is better; <= 0 means not bootable. */
+function score(tree: Tree, dir: string, pkg: any): number {
+  const s = pkg?.scripts ?? {};
+  if (!s.start && !s.dev) return 0;
+  let n = s.start ? 3 : 2;
+  if (frameworkOf(pkg) !== 'node') n += 3;
+  if (tree.contents[join(dir, 'doom.json')] != null) n += 10;
+  if (dir === '') n += 1;
+  if (/(^|\/)(docs?|examples?|test|tests|e2e|scripts)(\/|$)/.test(dir)) n -= 2;
+  return n;
+}
+
+export function detectStack(tree: Tree, opts: { subdir?: string; port?: number } = {}): Stack {
+  const rootCfg: DoomConfig = readJson(tree, 'doom.json') ?? {};
+  const pkgDirs = tree.files.filter((f) => f === 'package.json' || f.endsWith('/package.json')).map(parentOf)
+    .filter((d) => d.split('/').length <= 3 || d === '');
+
+  let dir = opts.subdir ?? rootCfg.dir;
+  if (dir != null) {
+    dir = dir.replace(/^\.?\/+|\/+$/g, '');
+    if (tree.contents[join(dir, 'package.json')] == null) throw new BootError(`No package.json in "${dir || '.'}".`);
+  } else {
+    if (!pkgDirs.length) {
+      const other = [['requirements.txt', 'Python'], ['pyproject.toml', 'Python'], ['go.mod', 'Go'], ['Gemfile', 'Ruby'], ['Cargo.toml', 'Rust'], ['composer.json', 'PHP']]
+        .find(([f]) => tree.files.includes(f));
+      throw new BootError(other ? `This looks like a ${other[1]} app (${other[0]}). Doom boots Node.js apps only for now.` : 'No package.json found. Doom boots Node.js apps only for now.');
+    }
+    const ranked = pkgDirs.map((d) => ({ d, n: score(tree, d, readJson(tree, join(d, 'package.json'))) })).sort((a, b) => b.n - a.n);
+    if (ranked[0].n <= 0) {
+      const pkg = readJson(tree, join(ranked[0].d, 'package.json'));
+      const d = deps(pkg);
+      if (HOSTED_BACKENDS.some((x) => d[x])) throw new BootError(`No server to boot: the app is a front end on a hosted backend (${HOSTED_BACKENDS.filter((x) => d[x]).join(', ')}). Doom needs the API code in the repo.`);
+      throw new BootError('No package.json with a "start" or "dev" script found.');
+    }
+    dir = ranked[0].d;
+  }
+
+  const cfg: DoomConfig = { ...rootCfg, ...(dir ? readJson(tree, join(dir, 'doom.json')) ?? {} : {}) };
+  const pkg = readJson(tree, join(dir, 'package.json')) ?? {};
+  const scripts: Record<string, string> = pkg.scripts ?? {};
+  const d = deps(pkg);
+  const notes: string[] = [];
+  const framework = frameworkOf(pkg);
+
+  if (framework === 'node' && FRONTEND_ONLY.some((x) => d[x]) && !cfg.start) {
+    const hosted = HOSTED_BACKENDS.filter((x) => d[x]);
+    throw new BootError(hosted.length
+      ? `The app is a front end on a hosted backend (${hosted.join(', ')}). Doom needs the API code in the repo.`
+      : 'The app looks front-end only (no server framework). Doom needs an HTTP API to test.');
+  }
+
+  const has = (f: string) => tree.files.includes(join(dir!, f)) || tree.files.includes(f);
+  const pm: PackageManager = has('pnpm-lock.yaml') ? 'pnpm' : has('yarn.lock') ? 'yarn' : has('bun.lockb') || has('bun.lock') ? 'bun' : 'npm';
+  const run = (s: string) => (pm === 'npm' ? (s === 'start' ? 'npm start' : `npm run ${s}`) : `${pm} run ${s}`);
+  const install = cfg.install ?? {
+    npm: 'npm install --no-audit --no-fund',
+    pnpm: 'corepack enable pnpm && pnpm install',
+    yarn: 'corepack enable yarn && yarn install',
+    bun: 'npx -y bun install',
+  }[pm];
+
+  // Prisma: generate the client and create the tables, or every query fails on boot.
+  const setup = [...(cfg.setup ?? [])];
+  const schema = [join(dir, 'prisma/schema.prisma'), 'prisma/schema.prisma'].find((f) => tree.contents[f] != null);
+  if (!cfg.setup && schema && (d.prisma || d['@prisma/client'])) {
+    const migrations = tree.files.some((f) => f.startsWith(join(dir!, 'prisma/migrations/')));
+    setup.push('npx prisma generate', migrations ? 'npx prisma migrate deploy' : 'npx prisma db push --skip-generate');
+    if (pkg.prisma?.seed) setup.push('npx prisma db seed');
+    notes.push(`Prisma schema found: ${migrations ? 'migrate deploy' : 'db push'} before start`);
+  }
+
+  // .env.example → .env, so apps that read config at boot start with their own placeholder values.
+  const example = [join(dir, '.env.example'), join(dir, '.env.sample')].find((f) => tree.contents[f] != null);
+  if (example && !tree.files.includes(join(dir, '.env'))) {
+    setup.unshift(`cp ${example.split('/').pop()} .env`);
+    notes.push(`copied ${example} to .env`);
+  }
+
+  let build = cfg.build;
+  let start = cfg.start;
+  if (!start) {
+    if (scripts.start) {
+      start = run('start');
+      const needsBuild = framework === 'next' || framework === 'nest' || /\b(dist|build|out)\/|next start|\.next/.test(scripts.start);
+      if (needsBuild && scripts.build && build === undefined) build = run('build');
+    } else if (scripts.dev) {
+      start = run('dev');
+      notes.push('no "start" script: using "dev"');
+    } else throw new BootError(`${join(dir, 'package.json')} has no "start" or "dev" script.`);
+  }
+
+  // Port: we pass PORT; if the server ignores it and hard-codes one, use that instead.
+  let port = cfg.port ?? opts.port ?? 3000;
+  if (!cfg.port) {
+    const src = Object.entries(tree.contents).filter(([f]) => (!dir || f.startsWith(dir + '/')) && /\.(m|c)?[jt]s$/.test(f)).map(([, s]) => s);
+    const readsPort = src.some((s) => /process\.env\.PORT\b|env\(['"]PORT/.test(s)) || framework === 'next';
+    const fixed = src.map((s) => s.match(/\.listen\(\s*(\d{2,5})\s*[,)]/)?.[1]).find(Boolean);
+    if (!readsPort && fixed) { port = Number(fixed); notes.push(`server listens on hard-coded port ${port}`); }
+  }
+
+  return {
+    dir, pm, framework, install, setup, build, start, port,
+    health: cfg.health ?? '/',
+    env: { ...(build ? { NODE_ENV: 'production' } : {}), ...(cfg.env ?? {}), PORT: String(port) },
+    config: cfg, notes,
+  };
+}

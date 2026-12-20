@@ -8,9 +8,19 @@
     "prewarm": "node --env-file=.env.local --import tsx src/sponsors/daytona.ts --prewarm",
     "demo": "node --env-file=.env.local --import tsx src/orchestrator.ts",
     "local": "LOCAL=1 tsx src/orchestrator.ts",
-    "board": "tsx src/serve-board.ts"
+    "board": "tsx src/serve-board.ts",
+    "test": "node --import tsx --test test/*.test.ts",
+    "typecheck": "tsc"
   },
-  "engines": { "node": ">=22.15" },
-  "dependencies": { "@daytona/sdk": "2.17.0" },
-  "devDependencies": { "tsx": "^4.19.2", "typescript": "^5.7.2", "@types/node": "^22.10.0" }
+  "engines": {
+    "node": ">=22.15"
+  },
+  "dependencies": {
+    "@daytona/sdk": "2.17.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "@types/node": "^22.10.0"
+  }
 }
