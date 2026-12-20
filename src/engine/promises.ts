@@ -48,16 +48,23 @@ const RULES = `ATTACK METHODS (fixed, you only choose and fill them in)
 
 const PICK = `HOW TO CHOOSE
 - Work out what this app promises its users, then find the promises its code cannot keep when many people act at once. Look for: a read and a later write with an await (or callback) between them; a count or stock checked in code instead of in the database; read-modify-write of a JSON file or a JSON column; find-then-create with no unique constraint; records served by id with no login check.
-- Code with no await or callback between the read and the write cannot interleave in Node: do not expect it to break. Atomic SQL (UPDATE ... WHERE stock > 0, unique indexes, transactions around read and write) keeps the promise.
+- What really lets other requests in between in Node: waiting for a network call, DNS, a file, a timer, password hashing, crypto with a callback or promise (random tokens, signing), or an asynchronous driver (sqlite3, Prisma's own engine, mysql, pg). An "await" on a synchronous driver (better-sqlite3, also under Knex, Drizzle or a Prisma adapter; node:sqlite) or on in-memory data does NOT: that request runs to its end first, so it will hold.
+- If people can do the same action in more than one way (guest or logged in, with or without an option, two routes), write the recipe for the way whose code has a real wait between the check and the write. Say in "why" which wait it is. Atomic SQL (UPDATE ... WHERE stock > 0, unique indexes, transactions around read and write) keeps the promise.
 - Start from what the app is FOR. Take each action listed under APP, find its route in the code, and ask what must never happen there (a gift claimed by two people, a seat sold twice, an expense that vanishes). Those come first. Sign-up, first-admin and settings promises come last, and at most one of them.
 - Within that, put the promise you are most sure will break first. Also include one or two that matter for this app even if the code looks safe: a promise that holds is a useful result.
 - A promise counts only if a real user is wronged when it breaks: something lost, sold twice, paid twice, taken by two people, or shown to a stranger. Harmless repeats are not bugs (deleting the same thing twice, saving the same value twice, two success messages).
-- At most 5 promises, each on a different weak spot. Each recipe must work when ONE person runs it: correct fields, valid values, the right login, existing ids. Follow validation rules in the code (lengths, formats, enums, dates in the future).
+- Give 3 to 5 promises, each on a different weak spot.`;
+
+const CRAFT = `WRITING A RECIPE
+- It must work when ONE person runs it: correct fields, valid values, the right login, existing ids. Follow the validation rules in the code (lengths, formats, enums, dates in the future).
 - Doom resets the app's data before every try, so ids from the seed data are stable. Prefer creating your own records in "setup" when the app has a route for it.
+- Keep to the way of doing the action described in "how": that is where the gap is.
 - For "limit" choose a small max (1 to 5) by creating the resource with that capacity when you can.`;
 
 export interface PlanInput {
   story?: AppStory; source: string; schema: string; routes: Route[]; ranked: RankedRoute[]; crowd: number; readme?: string;
+  /** Source with these files first, cut to a size. */
+  sourceOf?: (files: string[], budget: number) => string;
 }
 
 const routeList = (o: PlanInput) => o.routes.map((r) => {
@@ -65,6 +72,19 @@ const routeList = (o: PlanInput) => o.routes.map((r) => {
   return `${r.method} ${r.path}${r.handler ? `  → ${r.handler.file}:${r.handler.line}` : ''}${k ? `  [Doom's first look: ${k.reasons.join('; ')}]` : ''}`;
 }).join('\n').slice(0, 7000);
 
+const context = (o: PlanInput, source: string) => `APP
+${o.story ? `${o.story.what} Used by: ${o.story.people}. People: ${o.story.actions.join('; ')}.` : '(read the code)'}
+
+ROUTES
+${routeList(o)}
+
+DATABASE (SQLite, read from the running app)
+${o.schema || 'No SQLite file. Use "http" checks, or "responses" if the app has no route that shows the result.'}
+
+SOURCE (line numbers on the left)
+${source}`;
+
+/** First pick the promises, then write every recipe on its own, at the same time, from the files it needs. */
 export async function planPromises(ask: Ask, o: PlanInput): Promise<{ drafts: Draft[]; dropped: string[] }> {
   const out = await ask([
     { role: 'system', content: SYSTEM },
@@ -75,29 +95,61 @@ ${RULES}
 
 ${PICK}
 
-${FORMAT}
+${context(o, o.source)}
 
-APP
-${o.story ? `${o.story.what} Used by: ${o.story.people}. People: ${o.story.actions.join('; ')}.` : '(read the code)'}
-
-ROUTES
-${routeList(o)}
-
-DATABASE (SQLite, read from the running app)
-${o.schema || 'No SQLite file. Use "http" checks, or "responses" if the app has no route that shows the result.'}
-
-SOURCE (line numbers on the left)
-${o.source}
-
-Reply ONLY with JSON: {"promises":[...]}. If no promise of this app fits the three methods, reply {"promises":[]}.` },
-  ], { json: true, timeoutMs: 240_000 });
+Reply ONLY with JSON:
+{"promises":[{
+ "title": "the promise in 2 to 6 words, like: One seat, one owner",
+ "harm": "what a user would see go wrong, one short sentence, no numbers",
+ "why": "the exact code reason, one sentence, e.g.: reads stock, waits for the payment call, then writes stock",
+ "attack": "limit" | "keep-all" | "private",
+ "route": "POST /api/...",
+ "file": "path/to/handler.js", "line": 12,
+ "how": "who does it and which way, one sentence, e.g.: guests without an account, because only that path waits for a random token",
+ "files": ["up to 10 source files needed to write working requests for it: its route, the routes that set it up, log-in, validation, schema"]
+}]}
+If no promise of this app fits the three methods, reply {"promises":[]}.` },
+  ], { json: true, timeoutMs: 300_000, think: 10_000 });
   const j = parseJson(out);
   if (!Array.isArray(j.promises)) throw new Error('the planner returned no list');
   const drafts: Draft[] = [], dropped: string[] = [];
-  for (const raw of j.promises.slice(0, 6)) {
-    try { drafts.push(readDraft(raw, o.routes)); } catch (e: any) { dropped.push(`${String(raw?.title ?? 'unnamed').slice(0, 60)}: ${e.message}`); }
+  const done = await Promise.all(j.promises.slice(0, 5).map(async (p: any) => {
+    const name = text(p?.title ?? 'unnamed', 60);
+    try {
+      const files = [p.file, ...(Array.isArray(p.files) ? p.files : [])].map(String);
+      return { draft: await writeRecipe(ask, o, p, o.sourceOf?.(files, 90_000) ?? o.source) };
+    } catch (e: any) { return { why: `${name}: ${e.message}` }; }
+  }));
+  for (const d of done) if (d.draft) drafts.push(d.draft); else dropped.push(d.why!);
+  return { drafts, dropped };
+}
+
+async function writeRecipe(ask: Ask, o: PlanInput, p: any, source: string): Promise<Draft> {
+  const about = { title: p.title, harm: p.harm, why: p.why, attack: p.attack, route: p.route, file: p.file, line: p.line };
+  const messages = [
+    { role: 'system' as const, content: SYSTEM },
+    { role: 'user' as const, content:
+`Write the test recipe for one promise of this app.
+
+PROMISE
+${JSON.stringify({ ...about, how: p.how }, null, 1)}
+
+${RULES}
+
+${CRAFT}
+
+${FORMAT}
+
+${context(o, source)}
+
+Reply ONLY with JSON: {"promise":{...the promise with its "recipe"...}}` },
+  ];
+  const read = (out: string) => { const j = parseJson(out), q = j.promise ?? j; return readDraft({ ...about, recipe: q.recipe ?? q }, o.routes); };
+  const first = await ask(messages, { json: true, timeoutMs: 240_000 });
+  try { return read(first); }
+  catch (e: any) { // one chance to correct a recipe that does not pass the checks
+    return read(await ask([...messages, { role: 'assistant', content: first }, { role: 'user', content: `That recipe cannot be used: ${e.message}. Reply with the corrected JSON only.` }], { json: true, timeoutMs: 240_000 }));
   }
-  return { drafts: drafts.slice(0, 5), dropped };
 }
 
 /** A recipe did not work. Show the model what the app said and ask for a corrected one. */
@@ -120,14 +172,7 @@ ${problem}
 WHAT THE APP REPLIED
 ${JSON.stringify(log).slice(0, 5000)}
 
-ROUTES
-${routeList(o)}
-
-DATABASE
-${o.schema || 'No SQLite file.'}
-
-SOURCE (line numbers on the left)
-${o.source}
+${context(o, o.sourceOf?.([p.file ?? ''], 110_000) ?? o.source)}
 
 Reply ONLY with JSON: {"promise":{...the corrected promise...}}. If it cannot be tested in this app at all, reply {"promise":null,"reason":"one plain sentence"}.` },
   ], { json: true, timeoutMs: 180_000 });
@@ -158,7 +203,7 @@ function needs(v: unknown, known: Set<string>, where: string) {
 
 /** "/api/users/{{id}}/x?y=1" against "/api/users/:id/x". */
 export function matchesRoute(path: string, pattern: string): boolean {
-  const a = path.split('?')[0].replace(/\/$/, '').split('/'), b = pattern.replace(/\/$/, '').split('/');
+  const a = path.split('?')[0].replace(/\/$/, '').split('/'), b = pattern.split('?')[0].replace(/\/$/, '').split('/');   // SvelteKit form actions look like /lists/create?/persist
   if (/^:.*\*$/.test(b[b.length - 1])) { if (a.length < b.length) return false; a.length = b.length; }
   return a.length === b.length && b.every((s, k) => s.startsWith(':') || s === a[k] || /\{\{/.test(a[k]));
 }

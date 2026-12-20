@@ -42,6 +42,7 @@ test('engine: proves a race, repairs a bad recipe, throws away a fix that does n
     const q = m[m.length - 1].content;
     if (q.startsWith('Read this app')) return '{"what":"A shop that sells one ticket.","people":"fans","actions":["buy a ticket"]}';
     if (q.startsWith('Write the break list')) return JSON.stringify(PLAN);
+    if (q.startsWith('Write the test recipe') || q.startsWith('That recipe cannot')) return JSON.stringify({ promise: PLAN.promises.find((p) => m[1].content.includes(`"title": "${p.title}"`)) });
     if (q.startsWith('This test recipe')) { asked.push(q); return JSON.stringify({ promise: { ...PLAN.promises[1], recipe: { ...PLAN.promises[1].recipe, check: stats('hits') } } }); }
     return ++fixes === 1 ? fix('  await sleep(20);', '  await sleep(5);') : fix('  await sleep(20);\n  sold++;', '  sold++;\n  await sleep(20);');
   };

@@ -52,7 +52,8 @@ export async function runEngine(store: BoardStore, r: Runner, o: EngineOptions =
   halt();
 
   // ---- 3. the break list ----
-  const plan: PlanInput = { story: B.story, source: source(), schema, routes, ranked, crowd: B.crowd, readme };
+  const plan: PlanInput = { story: B.story, source: source(), schema, routes, ranked, crowd: B.crowd, readme,
+    sourceOf: (files, budget) => sourceFor(r.tree, r.stack, routes, [...files, ...wanted], budget).text };
   const add = (d: Draft, from: PromiseRecord['source']) => { B.promises.push({ id: `p${B.promises.length + 1}`, ...d, source: from, status: 'listed', tries: [], patches: [] }); };
   const own = (r.stack.config as { promises?: unknown[] }).promises;
   if (Array.isArray(own) && own.length) {

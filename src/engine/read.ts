@@ -15,7 +15,7 @@ const ACCESS = /(auth|session|middleware|guard|jwt|passport|user|login)/i;
 export const codeFiles = (tree: Tree, dir: string) => Object.keys(tree.contents).filter((f) => (!dir || f.startsWith(`${dir}/`)) && CODE.test(f) && !NOISE.test(f) && !/(^|\/)(components|static|styles)\//.test(f));
 
 /** Source files in the order the model should see them, cut to a character budget. Line numbers included. */
-export function sourceFor(tree: Tree, stack: Pick<Stack, 'dir'>, routes: Route[], first: string[] = [], budget = 180_000): { text: string; files: string[] } {
+export function sourceFor(tree: Tree, stack: Pick<Stack, 'dir'>, routes: Route[], first: string[] = [], budget = 140_000): { text: string; files: string[] } {
   const dir = stack.dir ? `${stack.dir}/` : '';
   const weight = new Map<string, number>();
   for (const f of Object.keys(tree.contents)) {
