@@ -127,17 +127,15 @@ async function prepare(input, target) {
   const people = Array.from({ length: input.people }, (_, k) => ({ vars: { ...owner.vars, i: k + 1 }, cookies: {} }));
   // Without its own login step, a person acts with the owner's session. A stranger (private) never does.
   if (!input.recipe.perUser.length && !input.anonymous) for (const p of people) p.cookies = { ...owner.cookies };
-  let failed; let next = 0;
-  const worker = async () => {
-    while (next < people.length && !failed) {
-      const p = people[next++];
-      for (const step of input.recipe.perUser) {
-        const r = await send(step, p, target); if (p.vars.i === 1) log.push(brief(step, r));
-        if (!went(r)) { failed ??= { where: `person ${p.vars.i}`, ...brief(step, r) }; return; }
-      }
+  // One person after another: the setup itself must never be a crowd.
+  let failed;
+  for (const p of people) {
+    for (const step of input.recipe.perUser) {
+      const r = await send(step, p, target); if (p.vars.i === 1) log.push(brief(step, r));
+      if (!went(r)) { failed = { where: `person ${p.vars.i}`, ...brief(step, r) }; break; }
     }
-  };
-  await Promise.all(Array.from({ length: 4 }, worker));
+    if (failed) break;
+  }
   return { state: { owner, people }, log, ...(failed ? { failed } : {}) };
 }
 
