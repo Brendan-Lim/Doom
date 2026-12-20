@@ -30,6 +30,7 @@ export function rankRoute(r: Route): RankedRoute {
   const code = r.handler?.code ?? '';
   const mw = (r.middleware ?? []).join(' ');
   const text = `${r.path} ${code}`;
+  const name = `${r.path} ${r.handler?.name ?? ''}`; // intent words, no SQL keywords
   const probes = new Set<Probe>();
   const reasons: string[] = [];
   let score = 0;
@@ -38,16 +39,18 @@ export function rankRoute(r: Route): RankedRoute {
   const mutates = MUTATES.test(code);
   const idInPath = HAS_ID_PARAM.test(r.path.split('/').slice(1).join('/'));
 
-  // Race: a write path whose name implies a once-only action, especially with an await before the write.
-  if (!G(r.method) && (ONCE.test(text) || (mutates && AWAIT_BETWEEN.test(code)))) {
+  // Race / double-spend: a write whose name implies a once-only action (redeem, checkout, vote…).
+  // A shared-resource save with an await gap is a lost write, not a race — see below.
+  if (!G(r.method) && ONCE.test(text)) {
     probes.add('race');
     score += 5;
     if (ONCE.test(r.path)) reasons.push(`path "${r.path}" implies a once-only action`);
     if (AWAIT_BETWEEN.test(code)) { score += 3; reasons.push('await between read and write (check-then-act gap)'); }
+    else if (mutates) { score += 1; reasons.push('writes to the database'); }
   }
 
   // Lost write: a write to a shared resource read-modify-written with an await in the middle.
-  if (!G(r.method) && SHARED.test(text) && (AWAIT_BETWEEN.test(code) || !r.handler)) {
+  if (!G(r.method) && SHARED.test(name) && (AWAIT_BETWEEN.test(code) || !r.handler)) {
     probes.add('lost-write');
     score += 3;
     reasons.push(r.handler ? 'read-modify-write on a shared resource' : 'shared-resource write, handler not resolved');
