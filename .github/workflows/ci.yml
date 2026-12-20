@@ -13,8 +13,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
   self-attack:
-    # Dogfood: Doom attacks its own vulnerable fixture and must FIND the bugs (report-only, so
-    # a red fixture doesn't fail the build), then proves the reference-fixed app is clean.
+    # Dogfood: without any key, Doom must prove the bugs planted in its own test shop.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,7 +23,7 @@ jobs:
       - run: (cd target-app && npm install --no-audit --no-fund)
       - name: Attack the vulnerable fixture (expect findings, report only)
         env: { LOCAL: '1', DOOM_CI: '1', DOOM_FAIL_ON_RED: '0' }
-        run: node --import tsx src/orchestrator.ts
+        run: node --import tsx src/orchestrator.ts | tee out.txt && grep -q "bugs proven" out.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: doom-self-report, path: runs/*/report.html, if-no-files-found: ignore }

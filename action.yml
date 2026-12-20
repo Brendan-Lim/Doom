@@ -1,7 +1,7 @@
-# Doom as a reusable GitHub Action: boot the app in this job, fire synchronized concurrent
-# traffic at its state-changing routes, and fail the check if a one-time action runs more
-# than once or records are readable without login. Runs the app locally in the runner
-# (no Daytona needed in CI). Add it to your repo:
+# Doom as a reusable GitHub Action: boot a copy of the app in this job, send a crowd at the
+# promises it makes, and fail the check if one breaks. No Daytona needed in CI. The promises come
+# from doom.json ("promises", saved by an earlier run as runs/<id>/promises.json), or from Qwen if
+# you pass a key, or from Doom's built-in rules. Add it to your repo:
 #
 #   # .github/workflows/doom.yml
 #   on: [pull_request]
@@ -14,7 +14,7 @@
 #           with:
 #             subdir: apps/api      # optional: the app folder in a monorepo
 name: Doom
-description: Find and prove concurrency and authorization bugs in a Node app under real traffic.
+description: Break your app with a crowd before your users do. Proves concurrency bugs in Node apps.
 branding: { icon: shield, color: green }
 inputs:
   subdir:
@@ -22,9 +22,13 @@ inputs:
     required: false
     default: ''
   fail-on-red:
-    description: Fail the check if a bug is found and not fixed. Set to 'false' to report only.
+    description: Fail the check if a bug is proven. Set to 'false' to report only.
     required: false
     default: 'true'
+  qwen-api-key:
+    description: Optional Qwen Cloud key. With it, Doom writes the break list from your code and tries fixes.
+    required: false
+    default: ''
   node-version:
     description: Node.js version to boot the app with.
     required: false
@@ -45,6 +49,7 @@ runs:
         DOOM_AUTHORIZED: '1'            # your own repo in your own CI
         DOOM_FAIL_ON_RED: ${{ inputs.fail-on-red == 'false' && '0' || '1' }}
         TARGET_SUBDIR: ${{ inputs.subdir }}
+        QWEN_API_KEY: ${{ inputs.qwen-api-key }}
       # Run Doom's own tsx (resolved from the action dir) against the consumer's checkout (CWD),
       # so imports resolve from the action and runs/ is written into the workspace for upload.
       run: |
