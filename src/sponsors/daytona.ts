@@ -111,7 +111,8 @@ async function startApp(t: Target) {
 }
 
 export async function stopApp(t: Target) {
-  await sh(t.sandbox, `p=$(cat ${PID} 2>/dev/null); [ -n "$p" ] && { kill -TERM -- -$p 2>/dev/null || kill -TERM $p; sleep 1; kill -KILL -- -$p 2>/dev/null; pkill -KILL -P $p 2>/dev/null; } ; rm -f ${PID}; true`);
+  // Ask politely, give it up to a second to flush, then make sure.
+  await sh(t.sandbox, `p=$(cat ${PID} 2>/dev/null); if [ -n "$p" ]; then kill -TERM -- -$p 2>/dev/null || kill -TERM $p 2>/dev/null; n=0; while [ $n -lt 20 ] && kill -0 -- -$p 2>/dev/null; do sleep 0.05; n=$((n+1)); done; kill -KILL -- -$p 2>/dev/null; pkill -KILL -P $p 2>/dev/null; fi; rm -f ${PID}; true`);
 }
 
 /** Up = any HTTP answer below 500 on the health path, asked from inside the sandbox. */
