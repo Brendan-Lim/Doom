@@ -77,6 +77,7 @@ export interface Board {
   runId: string;
   repo: string;
   scope?: { basis: 'fixture' | 'flag' | 'prompt'; at: string }; // who confirmed the repo may be tested
+  pullRequest?: { url?: string; branch: string; applied: string[]; failed: string[] }; // the fix PR, if opened
   app?: AppInfo;
   baseUrl: string | null;     // target preview URL
   round: number;

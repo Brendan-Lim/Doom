@@ -7,6 +7,7 @@ import { createServer } from 'node:http';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { BoardStore, newBoard, type Attack, type AttackId, type QwenApi, type NosanaJudge, type PlannerTool } from './board.js';
 import { renderReport } from './report.js';
+import { collectPatches, openPullRequest } from './pr.js';
 import { daytonaRunner, localRunner, type Runner } from './runner.js';
 import { RACE, SCOUT, ENUM } from './agents/scripts.js';
 import { parseArgs, confirmScope } from './cli.js';
@@ -219,6 +220,17 @@ async function plan(): Promise<{ tool: PlannerTool; attackId?: AttackId; reason:
   return { tool: 'done', reason: 'all attacks green' };
 }
 
+async function maybeOpenPr() {
+  const reds = B.attacks.filter((x) => x.round === B.round && x.verdict === 'red');
+  const patches = collectPatches(B);
+  if (!patches.length) { store.log('orchestrator', 'open-pr: no applied fixes to open a PR for'); return; }
+  if (reds.length) store.log('orchestrator', `open-pr: ${reds.length} attack(s) still red; opening a PR for the fixes that landed`);
+  try {
+    const res = openPullRequest(B, patches, { ref: opts.ref, draft: opts.draft, dryRun: false, log: (m) => store.log('orchestrator', m) });
+    store.set({ pullRequest: { url: res.url, branch: res.branch, applied: res.applied, failed: res.failed } });
+  } catch (e: any) { store.log('orchestrator', `open-pr failed: ${String(e.message).slice(0, 200)}`); }
+}
+
 try {
   store.log('orchestrator', `booting ${r.kind} target for ${repo}${opts.ref ? ` @ ${opts.ref}` : ''} (scope: ${scope.basis})`);
   await r.boot(repo, { ref: opts.ref, subdir: opts.subdir, log: (m) => store.log('orchestrator', m) });
@@ -246,6 +258,7 @@ try {
     }
   }
   store.set({ status: 'done' });
+  if (opts.openPr) await maybeOpenPr();
 } catch (e: any) {
   const msg = String(e.message ?? e);
   store.set({ status: 'error', error: e instanceof BootError ? `Could not boot the app: ${msg}` : msg });

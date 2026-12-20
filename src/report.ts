@@ -125,7 +125,7 @@ export function renderReport(b: Board): string {
 </header>
 <div class="repo">${esc(b.repo)}${app?.commit ? ` · ${esc(app.commit.slice(0, 7))}` : ''}${app?.ref ? ` · ${esc(app.ref)}` : ''}</div>
 <div class="headline ${v.cls}">${esc(v.text)}</div>
-<div class="meta">${esc(date)} · run ${esc(b.runId)} · ${b.round} round${b.round === 1 ? '' : 's'}</div>
+<div class="meta">${esc(date)} · run ${esc(b.runId)} · ${b.round} round${b.round === 1 ? '' : 's'}${b.pullRequest ? ` · <a href="${esc(b.pullRequest.url ?? '#')}">PR ${esc(b.pullRequest.branch)}</a>` : ''}</div>
 
 ${b.error ? `<section style="border-color:var(--red)"><b>Could not complete:</b> ${esc(b.error)}</section>` : ''}
 

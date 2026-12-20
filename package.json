@@ -11,7 +11,8 @@
     "board": "tsx src/serve-board.ts",
     "test": "node --import tsx --test test/*.test.ts",
     "typecheck": "tsc",
-    "report": "tsx src/report.ts"
+    "report": "tsx src/report.ts",
+    "open-pr": "tsx src/pr.ts"
   },
   "engines": {
     "node": ">=22.15"

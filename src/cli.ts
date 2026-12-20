@@ -13,6 +13,8 @@ export interface Options {
   ref?: string;               // branch, tag or commit sha
   subdir?: string;
   authorized: boolean;        // --authorized / DOOM_AUTHORIZED=1
+  openPr: boolean;            // --open-pr: push a branch and open a PR with the fix
+  draft: boolean;             // --draft: open the PR as a draft
 }
 
 export interface Scope { repo: string; basis: 'fixture' | 'flag' | 'prompt'; at: string }
@@ -44,6 +46,8 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     ref: flag(argv, 'ref') ?? env.DOOM_REF ?? undefined,
     subdir: flag(argv, 'subdir') ?? env.TARGET_SUBDIR ?? undefined,
     authorized: argv.includes('--authorized') || env.DOOM_AUTHORIZED === '1',
+    openPr: argv.includes('--open-pr'),
+    draft: argv.includes('--draft'),
   };
 }
 
