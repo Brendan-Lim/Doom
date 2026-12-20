@@ -44,7 +44,7 @@ const RULES = `ATTACK METHODS (fixed, you only choose and fill them in)
   If the limit is per person (one vote each), the whole crowd must act as ONE person: log in once in "setup", leave "perUser" empty.
 - "keep-all": everybody adds or changes something DIFFERENT at the same time, and all of it must survive (comments, list items, counters, balances credited). Breaks if fewer writes survive than the app accepted. The check must count surviving writes (a COUNT, a list length, json_array_length, or a counter that goes up by 1 per request).
   Never use it for a plain "last save wins" field that is meant to be overwritten.
-- "private": one stranger who is NOT logged in asks for records number 1, 2, 3... using {{i}} in the path. Breaks if private fields come back. Only for data that is clearly personal or secret, never for public content. "setup" may create a record, "perUser" must be [].`;
+- "private": one stranger who is NOT logged in asks for records number 1, 2, 3... using {{i}} in the path. Breaks if private fields come back. Only for data that is clearly personal or secret, never for public content. If login is a setting the owner can switch off (no PIN set, auth disabled in the config) and it is off here, that is the owner's choice: skip it. "setup" may create a record, "perUser" must be [].`;
 
 const PICK = `HOW TO CHOOSE
 - Work out what this app promises its users, then find the promises its code cannot keep when many people act at once. Look for: a read and a later write with an await (or callback) between them; a count or stock checked in code instead of in the database; read-modify-write of a JSON file or a JSON column; find-then-create with no unique constraint; records served by id with no login check.

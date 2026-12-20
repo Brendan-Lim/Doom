@@ -78,6 +78,7 @@ dl{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:0 32px}dl div{padding
 pre{margin:14px 0 0;padding:12px 0;background:var(--sf);border:1px solid var(--hl);font-size:12.5px;line-height:1.65;overflow-x:auto}pre span{display:block;padding:0 16px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink2)}pre .a{background:#0e3d22;color:#C9F5DA}pre .d{background:#3a1712;color:#F3C2BD}pre .h{color:var(--ink3)}
 footer{margin-top:64px;padding-top:18px;border-top:1px solid var(--hl);color:var(--ink3);font-size:13.5px}a{color:var(--lime)}
 @media(max-width:640px){main{padding:26px 18px 56px}dl{grid-template-columns:1fr}.to{display:none}figure{width:100%}}
+@media(max-width:480px){th:nth-child(2),td:nth-child(2){display:none}th,td{padding-right:9px}td.n{font-size:17px}}
 @media print{:root{--bg:#fff;--sf:#f6f8f6;--ink:#111;--ink2:#222;--ink3:#555;--ok:#0a7a3a;--bad:#c22a14;--hl:#ccc;--ln:#999}.bug{break-inside:avoid}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}pre .a{background:#e6f6ea;color:#111}pre .d{background:#fbe9e6;color:#111}}
 </style></head><body>${bugs.length ? symbols() : ''}<main>
 <div class="brand">${knight}doom<span>Proof report</span></div>
