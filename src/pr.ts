@@ -26,7 +26,7 @@ const cell = (v: unknown) => String(v ?? '').replace(/\|/g, '\\|').replace(/\s+/
 export function prBody(b: Board, patches: FixPatch[]): string {
   const lines = [`Found by [Doom](https://github.com/Brendan-Lim/Doom). It ran a private copy of this app, sent ${b.crowd} requests in the same instant, and repeated the same test after the fix.`, '',
     '| Promise | Before | After |', '|---|---|---|',
-    ...patches.map(({ promise: p }) => `| ${cell(p.title)} | ${cell(metric(p, crowdBefore(p))?.say)} | ${cell(metric(p, crowdAfter(p))?.say)} |`), ''];
+    ...b.promises.filter((p) => patches.some((x) => x.promise === p || x.promise.id === p.fixedBy)).map((p) => `| ${cell(p.title)} | ${cell(metric(p, crowdBefore(p))?.say)} | ${cell(metric(p, crowdAfter(p))?.say)} |`), ''];
   for (const { promise: p, files } of patches) {
     lines.push(`### ${p.title}`, '', `- **What users see:** ${p.harm}`, `- **Where:** \`${p.route}\`${p.file ? `, \`${p.file}${p.line ? `:${p.line}` : ''}\`` : ''}`, `- **Cause:** ${p.why}`, `- **Fix** (${files.map((f) => `\`${f}\``).join(', ')}): ${fixOf(p)!.why}`, '');
   }

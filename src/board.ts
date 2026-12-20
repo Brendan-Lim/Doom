@@ -85,6 +85,7 @@ export interface PromiseRecord {
   note?: string;
   recipe: Recipe;
   tries: Try[];
+  fixedBy?: string;           // another promise's patch already fixed this one
   patches: PatchInfo[];       // every attempt; the last one with status "applied" is the fix
 }
 

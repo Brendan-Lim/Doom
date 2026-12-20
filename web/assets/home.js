@@ -1,5 +1,5 @@
 // Home page wiring: start a live run when this computer can, otherwise replay a saved one.
-import { STATUS, crowdAfter, crowdBefore, fixOf, headline, isBug, metric, repoName, squares } from "./words.js";
+import { STATUS, crowdAfter, crowdBefore, headline, isBug, metric, repoName, squares } from "./words.js";
 
 const $ = (id) => document.getElementById(id), esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const get = async (u) => { try { const r = await fetch(u); return r.ok ? await r.json() : null; } catch { return null; } };
@@ -28,7 +28,7 @@ const watch = () => (saved[0] ? `<a href="run.html?run=${esc(saved[0].id)}">watc
 const boards = (await Promise.all(saved.map(async (x) => ({ x, b: await get(`runs/${x.id}/board.json`) })))).filter((y) => y.b);
 const secs = (b) => Math.round((+new Date(b.endedAt) - +new Date(b.startedAt)) / 1000), clock = (n) => `${Math.floor(n / 60)} min ${n % 60} s`;
 $("samples").innerHTML = boards.map(({ x, b }) => {
-  const p = b.promises.find((y) => y.id === x.star) ?? b.promises.find(isBug) ?? b.promises[0], t0 = p && crowdBefore(p), t1 = p && fixOf(p) && crowdAfter(p), m0 = p && metric(p, t0), m1 = p && metric(p, t1), bad = p && isBug(p);
+  const p = b.promises.find((y) => y.id === x.star) ?? b.promises.find(isBug) ?? b.promises[0], t0 = p && crowdBefore(p), t1 = p && p.status === "fixed" && crowdAfter(p), m0 = p && metric(p, t0), m1 = p && metric(p, t1), bad = p && isBug(p);
   const count = {}; b.promises.forEach((y) => (count[y.status] = (count[y.status] || 0) + 1));
   return `<a class="sample" href="run.html?run=${esc(x.id)}"><div><div class="repo">${esc(repoName(b))}${x.about ? ` · ${esc(x.about)}` : ""}</div><h3>${esc(p ? p.title : headline(b).text)}</h3><p class="bug">${esc(p ? (bad ? p.harm : `${headline(b).text} ${m0?.say ?? ""}`) : b.error)}</p></div>
     ${m0 ? `<div><div class="ba"><span class="n ${bad ? "bad" : "ok"}">${m0.n}</span>${m1 ? `<span class="arrow">→</span><span class="n ok">${m1.n}</span>` : ""}</div><div class="l">${esc(m0.unit)} out of ${t0.sent}${m1 ? ", before → after the fix" : ""}</div></div>

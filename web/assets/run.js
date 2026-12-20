@@ -1,6 +1,6 @@
 // The run page. One board in, one moment on screen: show(t) draws what Doom knew t seconds into the run.
 // A saved run replays that record; a live run is the same page with t = now.
-import { STATUS, alone, crowdAfter, crowdBefore, egress, fixOf, headline, isBug, metric, repoName, s, squares } from "./words.js";
+import { STATUS, alone, crowdAfter, crowdBefore, egress, headline, isBug, metric, repoName, s, squares } from "./words.js";
 
 const $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search), DS = window.DS;
 const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -88,7 +88,7 @@ function readView() {
 const gridOf = (p, x) => (x ? `<div class="units" aria-hidden="true">${kinds(p, x).map((c) => `<b class="${c}"></b>`).join("")}</div>` : "");
 function resultView() {
   if (B.status === "error") { const [head, ...rest] = (B.error ?? "").split("\n"); return set($("result"), `<div class="errbox"><p>${esc(head)}</p>${rest.join("\n").trim() ? `<pre>${esc(rest.join("\n").trim())}</pre>` : ""}</div>`); }
-  set($("result"), B.promises.map((p) => { const b = crowdBefore(p), a = fixOf(p) && crowdAfter(p), mb = metric(p, b), ma = metric(p, a);
+  set($("result"), B.promises.map((p) => { const b = crowdBefore(p), a = p.status === "fixed" && crowdAfter(p), mb = metric(p, b), ma = metric(p, a);
     return `<div class="res"><div class="rl"><b>${esc(p.title)}</b><span class="say">${isBug(p) ? esc(p.harm) : esc(p.note ? p.note : mb?.say ?? "")}</span><span class="chip ${STATUS[p.status][0]}"><i></i>${STATUS[p.status][1]}</span></div>
       <div class="pair">${b && p.status !== "not-crowd" ? `<div>${gridOf(p, b)}<span class="k">${a ? "before" : "crowd"} · ${mb.n} ${mb.unit}</span></div>` : ""}${a ? `<span class="to">→</span><div>${gridOf(p, a)}<span class="k">after · ${ma.n} ${ma.unit}</span></div>` : ""}</div></div>`; }).join(""));
 }

@@ -141,6 +141,11 @@ export async function runEngine(store: BoardStore, r: Runner, o: EngineOptions =
   const broken = B.promises.filter((p) => p.status === 'broken');
   if (model) for (const p of broken) {
     const failed: { diff?: string; error: string }[] = [];
+    const earlier = B.promises.filter((x) => x.status === 'fixed' && !x.fixedBy).pop();
+    if (earlier) { // an earlier fix may cover this one too
+      store.status('checking');
+      if ((await trial(p, 'after')).verdict === 'held') { store.update(p, { status: 'fixed', fixedBy: earlier.id }); store.log('patch', `${p.id} ${p.title}: FIXED by the patch for ${earlier.id}`); continue; }
+    }
     for (let k = 1; k <= maxFixes && p.status === 'broken'; k++) {
       halt(); store.status('patching');
       let files: Record<string, string> = {}, undo: Record<string, string> = {}, diff = '';

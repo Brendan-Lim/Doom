@@ -3,13 +3,15 @@
 
 export const STATUS = {
   listed: ["unk", "waiting"], testing: ["unk", "testing"], held: ["ok", "held"], broken: ["bad", "broke"], fixed: ["ok", "fixed"],
-  unproven: ["warn", "broke once"], "not-crowd": ["warn", "not a crowd bug"], untested: ["unk", "not tested"],
+  unproven: ["warn", "not proven"], "not-crowd": ["warn", "not a crowd bug"], untested: ["unk", "not tested"],
 };
 export const ATTACK = { limit: "Everyone grabs the same thing", "keep-all": "Everyone saves at once", private: "A stranger asks for records" };
 
 export const s = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 export const isBug = (p) => p.status === "broken" || p.status === "fixed";
 export const fixOf = (p) => (p.status === "fixed" ? [...p.patches].reverse().find((x) => x.status === "applied") : undefined);
+
+export const fixer = (b, p) => (p.fixedBy ? b.promises.find((x) => x.id === p.fixedBy) : undefined);
 
 /** What went wrong in one try, as one number: wins over the limit are shown as wins, saves as losses. */
 export function metric(p, t) {
