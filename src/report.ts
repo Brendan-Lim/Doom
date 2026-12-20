@@ -12,12 +12,23 @@ const asset = (f: string) => readFileSync(new URL(f, import.meta.url));
 let font = ''; try { font = asset('./assets/archivo-doom.woff2').toString('base64'); } catch {}
 let knight = ''; try { knight = asset('../web/assets/knight.svg').toString('utf8').replace(/<\?xml.*?\?>/, ''); } catch {}
 
+// The site's pixel people as SVG symbols, so the page needs no script. Same art as web/assets/sprites.js.
+const BODY = ['..hhh..', '.hhhhh.', '.hfffh.', '..fff..', '.ccccc.', 'f.ccc.f', '..ccc..', '..lll..', '.ll.ll.', '.k...k.'];
+const LOOKS: Record<string, Record<string, string>> = {
+  off: { h: '#0D4527', f: '#0D4527', c: '#0D4527', l: '#0D4527', k: '#0D4527' }, lost: { h: '#FF5A45', f: '#FF8B7A', c: '#FF5A45', l: '#D42F18', k: '#7A1A0C' },
+  a: { h: '#23180F', f: '#F2C9A0', c: '#FFD35C', l: '#3D5F86', k: '#0D1A12' }, b: { h: '#6B3E1E', f: '#C98F62', c: '#7CC4F2', l: '#3D5F86', k: '#0D1A12' },
+  c: { h: '#D9A441', f: '#E3AE82', c: '#F26B4E', l: '#3D5F86', k: '#0D1A12' }, d: { h: '#101820', f: '#8A5738', c: '#F7F2E6', l: '#3D5F86', k: '#0D1A12' }, e: { h: '#7A2B1D', f: '#F2C9A0', c: '#E58BC0', l: '#3D5F86', k: '#0D1A12' },
+};
+const symbols = () => `<svg width="0" height="0" style="position:absolute" aria-hidden="true">${Object.entries(LOOKS).map(([id, pal]) => `<symbol id="p-${id}" viewBox="0 0 7 10" shape-rendering="crispEdges">${BODY.flatMap((row, y) => [...row.matchAll(/([hfclk])\1*/g)].map((m) => `<rect x="${m.index}" y="${y}" width="${m[0].length}" height="1" fill="${pal[m[1]]}"/>`)).join('')}</symbol>`).join('')}</svg>`;
+
 const where = (p: PromiseRecord) => (p.file ? `${p.file}${p.line ? `:${p.line}` : ''}` : '');
 const num = (p: PromiseRecord, t: Try | undefined, none = '–') => { const m = metric(p, t); return m ? String(m.n) : none; };
 
-function grid(p: PromiseRecord, t: Try | undefined, bad: boolean) {
+/** One person per request. In colour: got through. Red: told yes, then lost. Dark: turned away. */
+function people(p: PromiseRecord, t: Try | undefined) {
   const sq = squares(p, t); if (!sq) return '';
-  return `<div class="units" aria-hidden="true">${[...sq].map((c) => `<b class="${c === 'x' ? 'red' : c === 'y' ? (bad && p.attack !== 'keep-all' ? 'red' : 'ok') : ''}"></b>`).join('')}</div>`;
+  const cols = sq.length > 18 ? 9 : Math.max(3, Math.ceil(sq.length / 2)), rows = Math.ceil(sq.length / cols);
+  return `<svg class="crowd" viewBox="-3 -3 ${cols * 9 + 4} ${rows * 12 + 4}" role="img" aria-label="${esc(metric(p, t)?.say ?? '')}"><rect x="-3" y="-3" width="${cols * 9 + 4}" height="${rows * 12 + 4}" fill="#1C7044"/>${[...sq].map((c, i) => `<use href="#p-${c === 'x' ? 'lost' : c === 'y' ? 'abcde'[(i * 7) % 5] : 'off'}" x="${(i % cols) * 9}" y="${Math.floor(i / cols) * 12}" width="7" height="10"/>`).join('')}</svg>`;
 }
 
 function diffHtml(diff: string) {
@@ -32,19 +43,19 @@ function bug(p: PromiseRecord) {
   const broke = tries.filter((t) => t.held === false).length;
   return `<section class="bug"><div class="top"><h2>${esc(p.title)}</h2><span class="chip ${STATUS[p.status][0]}">${STATUS[p.status][1]}</span></div>
   <p class="lede">${esc(p.harm)}${/[.!?]$/.test(p.harm) ? '' : '.'}</p>
-  <div class="ba"><figure>${grid(p, b, true)}<figcaption><b class="bad">${num(p, b)}</b> before · ${esc(m?.say ?? '')}</figcaption></figure>
-  ${fix && a ? `<span class="to">→</span><figure>${grid(p, a, false)}<figcaption><b class="ok">${num(p, a)}</b> after · ${esc(metric(p, a)?.say ?? '')}</figcaption></figure>` : ''}</div>
+  <div class="ba"><figure>${people(p, b)}<figcaption><b class="bad">${num(p, b)}</b> before · ${esc(m?.say ?? '')}</figcaption></figure>
+  ${fix && a ? `<span class="to">→</span><figure>${people(p, a)}<figcaption><b class="ok">${num(p, a)}</b> after · ${esc(metric(p, a)?.say ?? '')}</figcaption></figure>` : ''}</div>
   <dl><div><dt>Where</dt><dd><code>${esc(p.route)}</code>${where(p) ? `<br><code>${esc(where(p))}</code>` : ''}</dd></div>
   <div><dt>Why it breaks</dt><dd>${esc(p.why)}</dd></div>
-  <div><dt>One at a time</dt><dd>${one ? `held: ${esc(metric(p, one)?.say ?? '')} (${s(one.sent, 'request')} in turn)` : 'not a crowd bug by nature: one stranger is enough'}</dd></div>
+  <div><dt>One at a time</dt><dd>${one ? `held: ${esc(metric(p, one)?.say ?? '')} (${s(one.sent, 'person', 'people')} in turn)` : 'not a crowd bug by nature: one stranger is enough'}</dd></div>
   <div><dt>With the crowd</dt><dd>broke ${broke} of ${s(tries.length, 'time')}${b?.spreadMs !== undefined ? `, ${b.sent} requests released within ${b.spreadMs} ms` : ''}</dd></div></dl>
-  ${fix ? `<h3>The fix</h3><p>${esc(fix.why)} Written by Qwen, attempt ${fix.attempt}. The same crowd was sent again ${s(p.tries.filter((t) => t.stage === 'after' && t.attempt === fix.attempt && t.mode === 'crowd').length, 'time')}.</p><pre>${diffHtml(fix.diff)}</pre>`
+  ${fix ? `<h3>The fix</h3><p>${esc(fix.why)}</p><p class="meta" style="margin-top:8px">Written by Qwen, attempt ${fix.attempt}. The same crowd was sent again ${s(p.tries.filter((t) => t.stage === 'after' && t.attempt === fix.attempt && t.mode === 'crowd').length, 'time')} and could not break it.</p><pre>${diffHtml(fix.diff)}</pre>`
     : p.patches.length ? `<h3>Not fixed</h3><p>${s(p.patches.length, 'attempt')}. Last problem: ${esc(p.patches[p.patches.length - 1].error ?? 'unknown')}</p>` : '<h3>Not fixed</h3><p>No model key was set, so Doom only proved the bug.</p>'}
   </section>`;
 }
 
 export function renderReport(b: Board): string {
-  const h = headline(b), t = tally(b), bugs = b.promises.filter(isBug), app = b.app, date = b.startedAt.slice(0, 10);
+  const h = headline(b), t = tally(b), bugs = b.promises.filter(isBug), app = b.app, date = new Date(b.startedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   const secs = b.endedAt ? Math.round((+new Date(b.endedAt) - +new Date(b.startedAt)) / 1000) : undefined;
   const first = bugs[0], m = first && metric(first, crowdBefore(first));
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -61,14 +72,14 @@ p{margin:0}.lede{color:var(--ink2);font-size:18px;margin-top:14px;max-width:60ch
 .chip{display:inline-block;padding:3px 10px;font-size:13px;font-weight:650;white-space:nowrap;background:#0B321E;border:1px solid var(--ln);color:var(--ink2)}.chip.ok{color:var(--ok);background:#0C4627;border-color:#2A8A52}.chip.bad{color:#FF8B7A;background:#3B130F;border-color:#7A2A20}.chip.warn{color:var(--warn);background:#39320F;border-color:#6b5c1d}
 .tw{overflow-x:auto;margin-top:44px}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:13px 14px 13px 0;border-bottom:1px solid var(--hl);vertical-align:top}th{font-size:13px;color:var(--ink3);font-weight:600}td.n{font-size:20px;font-weight:700;white-space:nowrap}td small{display:block;color:var(--ink3);font-size:13.5px}
 .bug{margin-top:64px;padding-top:34px;border-top:6px solid var(--ln)}.top{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
-.ba{display:flex;gap:26px;align-items:center;flex-wrap:wrap;margin:26px 0}figure{margin:0}.units{display:grid;grid-template-columns:repeat(18,14px);gap:3px}.units b{height:14px;box-shadow:inset 0 0 0 1px #3d7656}.units .red{background:var(--bad);box-shadow:none}.units .ok{background:var(--ok);box-shadow:none}
+.ba{display:flex;gap:26px;align-items:center;flex-wrap:wrap;margin:26px 0}figure{margin:0}.crowd{display:block;width:min(300px,100%);height:auto}
 figcaption{margin-top:10px;color:var(--ink2);font-size:14.5px}figcaption b{font-size:26px;margin-right:4px}b.bad{color:var(--bad)}b.ok{color:var(--ok)}.to{font-size:28px;color:var(--ink3)}
 dl{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:0 32px}dl div{padding:12px 0;border-top:1px solid var(--hl)}dt{font-size:13px;color:var(--ink3)}dd{margin:2px 0 0;color:var(--ink2)}
 pre{margin:14px 0 0;padding:12px 0;background:var(--sf);border:1px solid var(--hl);font-size:12.5px;line-height:1.65;overflow-x:auto}pre span{display:block;padding:0 16px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink2)}pre .a{background:#0e3d22;color:#C9F5DA}pre .d{background:#3a1712;color:#F3C2BD}pre .h{color:var(--ink3)}
 footer{margin-top:64px;padding-top:18px;border-top:1px solid var(--hl);color:var(--ink3);font-size:13.5px}a{color:var(--lime)}
-@media(max-width:640px){main{padding:26px 18px 56px}dl{grid-template-columns:1fr}.units{grid-template-columns:repeat(18,minmax(0,1fr));width:100%;max-width:300px}.units b{height:auto;aspect-ratio:1}.to{display:none}figure{width:100%}}
+@media(max-width:640px){main{padding:26px 18px 56px}dl{grid-template-columns:1fr}.to{display:none}figure{width:100%}}
 @media print{:root{--bg:#fff;--sf:#f6f8f6;--ink:#111;--ink2:#222;--ink3:#555;--ok:#0a7a3a;--bad:#c22a14;--hl:#ccc;--ln:#999}.bug{break-inside:avoid}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}pre .a{background:#e6f6ea;color:#111}pre .d{background:#fbe9e6;color:#111}}
-</style></head><body><main>
+</style></head><body>${bugs.length ? symbols() : ''}<main>
 <div class="brand">${knight}doom<span>Proof report</span></div>
 <h1 class="${h.tone}">${esc(h.text)}</h1>
 ${b.status === 'error' ? `<p class="lede">${esc((b.error ?? '').split('\n')[0])}</p>${(b.error ?? '').includes('\n') ? `<pre><span>${esc(b.error!.split('\n').slice(1).join('\n').trim())}</span></pre>` : ''}` : b.story ? `<p class="lede">${esc(b.story.what)}${first && m ? ` <b>${esc(first.title)}</b> was the first promise to go: ${esc(m.say)}.` : ''}</p>` : ''}
@@ -80,7 +91,7 @@ ${bugs.map(bug).join('\n')}
 ${app ? `<section class="bug"><h2>How it ran</h2><dl style="margin-top:22px">
 <div><dt>Copy of the app</dt><dd>${b.target === 'daytona' ? 'Private Daytona sandbox' : 'A copied folder on this machine'}. ${esc(app.framework)}, started with <code>${esc(app.start)}</code></dd></div>
 <div><dt>Outbound network</dt><dd>${esc(egress(b))}</dd></div>
-<div><dt>Crowd</dt><dd>${b.crowd} requests, held at the last byte and released together. The app's data is reset before every try.</dd></div>
+<div><dt>Crowd</dt><dd>${b.crowd} requests, held at the last byte and released together. The app's data is reset before every try.${bugs.length ? ' In the pictures: in colour, got through. Red, told yes and then lost. Dark, turned away.' : ''}</dd></div>
 <div><dt>Break list</dt><dd>${b.promises[0]?.source === 'qwen' ? `Written by Qwen (${esc(b.models?.planner)}) from this app's code` : b.promises[0]?.source === 'repo' ? "Read from the repo's doom.json" : 'Built-in rules, no model'}. Attack methods and verdicts are fixed code.</dd></div></dl></section>` : ''}
 <footer>${bugs.length || t.held ? 'A bug counts only if the app is fine one person at a time, breaks with a crowd, and breaks again on another try. Records a stranger can read need no crowd: they are checked twice. ' : ''}Nothing was sent to a live site. Made by <a href="https://github.com/Brendan-Lim/Doom">Doom</a>, run ${esc(b.runId)}.</footer>
 </main></body></html>`;

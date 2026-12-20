@@ -70,12 +70,13 @@ export function siteServer(o: SiteOptions = {}) {
     if (what === 'stop' && req.method === 'POST') { if (live?.id === id) live.proc.kill('SIGTERM'); return json(res, 200, { ok: true }); }
     if (what === 'events') return events(req, res, id);
     const b = boardOf(id); if (!b) return json(res, 404, { error: 'No such run.' });
-    if (!what) return json(res, 200, b);
+    if (!what) return json(res, 200, { ...b, own: existsSync(join(runs, id, 'board.json')) });
     if (what === 'report') {
       res.writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-store', ...(q.get('download') ? { 'content-disposition': `attachment; filename="doom-report-${b.repo.split('/').pop()!.replace(/[^\w.-]/g, '')}.html"` } : {}) });
       return void res.end(renderReport(b));
     }
     if (what === 'pr' && req.method === 'POST') {
+      if (!existsSync(join(runs, id, 'board.json'))) return json(res, 409, { error: 'This is a saved example. Run Doom on your own repo to open a pull request.' });
       const patches = collectPatches(b);
       if (!patches.length) return json(res, 409, { error: 'This run has no proven fix to send.' });
       if (b.pullRequest?.url) return json(res, 200, { url: b.pullRequest.url });

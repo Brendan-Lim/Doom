@@ -9,3 +9,8 @@ const kit=i=>({h:HR[i*7%5],f:SK[i*3%4],c:CL[i*5%6],l:"#3D5F86",k:"#0D1A12"}),DIM
 /** One small person per request or record. lit = how many got through. */
 function people(cv,n,cols,lit){const rows=Math.ceil(n/cols);cv.width=cols*9-2;cv.height=rows*12-2;const c=cv.getContext("2d");for(let i=0;i<n;i++)spr(c,U[0],(i%cols)*9,(i/cols|0)*12,i<lit?kit(i):DIM)}
 document.querySelectorAll("canvas[data-people]").forEach(c=>{const [n,cols,lit]=c.dataset.people.split(",").map(Number);people(c,n,cols,lit)});
+
+const LOST={h:"#FF5A45",f:"#FF8B7A",c:"#FF5A45",l:"#D42F18",k:"#7A1A0C"};
+/** A crowd from a run's record: y got through (in colour), x was accepted but lost (red), . was turned away (dark). */
+function crowdPicture(cv,sq){const cols=sq.length>18?9:Math.max(3,Math.ceil(sq.length/2)),rows=Math.ceil(sq.length/cols);cv.width=cols*9-2;cv.height=rows*12-2;const c=cv.getContext("2d");[...sq].forEach((k,i)=>spr(c,U[0],(i%cols)*9,(i/cols|0)*12,k==="y"?kit(i):k==="x"?LOST:DIM));cv.dataset.people=""}
+window.crowdPicture=crowdPicture;

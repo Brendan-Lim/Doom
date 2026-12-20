@@ -10,7 +10,8 @@
     "typecheck": "tsc",
     "report": "tsx src/report.ts",
     "open-pr": "tsx src/pr.ts",
-    "site": "node --env-file-if-exists=.env.local --disable-warning=ExperimentalWarning --import tsx src/site.ts"
+    "site": "node --env-file-if-exists=.env.local --disable-warning=ExperimentalWarning --import tsx src/site.ts",
+    "save-run": "node --disable-warning=ExperimentalWarning --import tsx src/save-run.ts"
   },
   "engines": {
     "node": ">=22.15"
