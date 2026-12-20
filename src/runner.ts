@@ -103,7 +103,7 @@ export function localRunner(): Runner {
     kind: 'local', egress: 'open', stack: undefined as any, tree: undefined as any,
     async boot(repo, o) {
       work = mkdtempSync(join(tmpdir(), 'doom-local-')); root = join(work, 'app');
-      const skip = new Set(['.git', 'runs', 'design', '.next']);
+      const skip = new Set(['.git', '.next']);
       mkdirSync(root);
       for (const e of readdirSync(repo)) if (!skip.has(e)) cpSync(join(repo, e), join(root, e), { recursive: true, verbatimSymlinks: true, mode: 2 /* clone when the disk can */ });
       writeFileSync(join(work, 'tree.mjs'), TREE);
