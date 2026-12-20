@@ -4,9 +4,9 @@
 //                                        (Daytona target; WORKERS=local|daytona)
 //   LOCAL=1 npm run run [-- <folder>]    (everything local, no keys needed; default boots target-app)
 import { createServer } from 'node:http';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, appendFileSync } from 'node:fs';
 import { BoardStore, newBoard, type Attack, type AttackId, type QwenApi, type NosanaJudge, type PlannerTool } from './board.js';
-import { renderReport } from './report.js';
+import { renderReport, markdownSummary } from './report.js';
 import { collectPatches, openPullRequest } from './pr.js';
 import { daytonaRunner, localRunner, type Runner } from './runner.js';
 import { RACE, SCOUT, ENUM } from './agents/scripts.js';
@@ -267,6 +267,15 @@ try {
   if (process.env.KEEP !== '1') await r.teardown();
   try { writeFileSync(`runs/${B.runId}/report.html`, renderReport(B)); } catch {}
   console.log(`done. board: runs/${B.runId}/board.json · report: runs/${B.runId}/report.html`);
+  // CI: write a step summary, and fail the build if the final round is still red (unless turned off).
+  const reds = B.attacks.filter((x) => x.round === B.round && x.verdict === 'red');
+  if (process.env.DOOM_CI === '1') {
+    if (process.env.GITHUB_STEP_SUMMARY) try { appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdownSummary(B)); } catch {}
+    console.log(markdownSummary(B));
+    const failOnRed = process.env.DOOM_FAIL_ON_RED !== '0';
+    const bad = B.status === 'error' || (failOnRed && reds.length > 0);
+    process.exit(bad ? 1 : 0);
+  }
   console.log(`served on :${port} — board http://localhost:${port}/ · report http://localhost:${port}/report`);
-  if (process.env.EXIT === '1') process.exit(0);
+  if (process.env.EXIT === '1') process.exit(reds.length && process.env.DOOM_FAIL_ON_RED === '1' ? 1 : 0);
 }

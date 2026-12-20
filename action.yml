@@ -1,0 +1,58 @@
+# Doom as a reusable GitHub Action: boot the app in this job, fire synchronized concurrent
+# traffic at its state-changing routes, and fail the check if a one-time action runs more
+# than once or records are readable without login. Runs the app locally in the runner
+# (no Daytona needed in CI). Add it to your repo:
+#
+#   # .github/workflows/doom.yml
+#   on: [pull_request]
+#   jobs:
+#     doom:
+#       runs-on: ubuntu-latest
+#       steps:
+#         - uses: actions/checkout@v4
+#         - uses: Brendan-Lim/Doom@v1
+#           with:
+#             subdir: apps/api      # optional: the app folder in a monorepo
+name: Doom
+description: Find and prove concurrency and authorization bugs in a Node app under real traffic.
+branding: { icon: shield, color: green }
+inputs:
+  subdir:
+    description: App folder within the repo (for a monorepo). Defaults to auto-detection.
+    required: false
+    default: ''
+  fail-on-red:
+    description: Fail the check if a bug is found and not fixed. Set to 'false' to report only.
+    required: false
+    default: 'true'
+  node-version:
+    description: Node.js version to boot the app with.
+    required: false
+    default: '22'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with: { node-version: '${{ inputs.node-version }}' }
+    - name: Install Doom
+      shell: bash
+      run: npm install --no-audit --no-fund --prefix "$GITHUB_ACTION_PATH"
+    - name: Run Doom against this repo
+      shell: bash
+      env:
+        LOCAL: '1'
+        DOOM_CI: '1'
+        DOOM_AUTHORIZED: '1'            # your own repo in your own CI
+        DOOM_FAIL_ON_RED: ${{ inputs.fail-on-red == 'false' && '0' || '1' }}
+        TARGET_SUBDIR: ${{ inputs.subdir }}
+      # Run Doom's own tsx (resolved from the action dir) against the consumer's checkout (CWD),
+      # so imports resolve from the action and runs/ is written into the workspace for upload.
+      run: |
+        "$GITHUB_ACTION_PATH/node_modules/.bin/tsx" "$GITHUB_ACTION_PATH/src/orchestrator.ts" "$GITHUB_WORKSPACE"
+    - name: Upload the proof report
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: doom-report
+        path: runs/*/report.html
+        if-no-files-found: ignore
