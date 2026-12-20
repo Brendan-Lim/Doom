@@ -75,3 +75,13 @@ test('subdir override wins and must exist', () => {
   assert.equal(detectStack(t, { subdir: 'api' }).framework, 'koa');
   assert.throws(() => detectStack(t, { subdir: 'nope' }), BootError);
 });
+
+test('no start script: the file that listens is the entry; blank secrets are filled; migrate script runs', () => {
+  const t: Tree = { files: ['package.json', 'src/server/server.js', '.example.env'], contents: {
+    'package.json': JSON.stringify({ main: 'index.js', scripts: { migrate: 'knex migrate:latest' }, dependencies: { express: '4' } }),
+    'src/server/server.js': 'const app = express();\napp.listen(PORT, () => {});', '.example.env': 'PORT=3000\nJWT_SECRET=\nSMTP_HOST=\n' } };
+  const s = detectStack(t);
+  assert.equal(s.start, 'node src/server/server.js');
+  assert.deepEqual(s.setup, ['cp .example.env .env', 'npm run migrate']);
+  assert.ok(s.env.JWT_SECRET); assert.equal(s.env.SMTP_HOST, undefined);
+});

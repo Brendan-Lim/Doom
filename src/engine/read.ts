@@ -11,7 +11,7 @@ const STATE = /(^|\/)(db|database|store|storage|models?|entities|schema|seed|dat
 const ACCESS = /(auth|session|middleware|guard|jwt|passport|user|login)/i;
 
 /** Source files in the order the model should see them, cut to a character budget. Line numbers included. */
-export function sourceFor(tree: Tree, stack: Pick<Stack, 'dir'>, routes: Route[], budget = 90_000): { text: string; files: string[] } {
+export function sourceFor(tree: Tree, stack: Pick<Stack, 'dir'>, routes: Route[], budget = 130_000): { text: string; files: string[] } {
   const dir = stack.dir ? `${stack.dir}/` : '';
   const weight = new Map<string, number>();
   for (const f of Object.keys(tree.contents)) {

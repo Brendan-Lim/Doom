@@ -4,11 +4,13 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync, closeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, basename } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import * as D from './sponsors/daytona.js';
 import { TREE } from './agents/tree.js';
 import { detectStack, BootError, type Stack, type Tree } from './discover/stack.js';
 
-export const CROWD_FILE = new URL('./agents/crowd.mjs', import.meta.url).pathname;
+const agent = (f: string) => fileURLToPath(new URL(`./agents/${f}`, import.meta.url));
+const CROWD = agent('crowd.mjs'), DATA = agent('data.mjs');
 
 export interface Runner {
   kind: 'daytona' | 'local';
@@ -25,12 +27,6 @@ export interface Runner {
   teardown(): Promise<void>;
 }
 
-// Data the app writes while it runs. Saved once after the first boot, put back before every try.
-export const DATA_FIND = `find . \\( -name node_modules -o -name .git -o -name .next \\) -prune -o -type f \\( -name '*.db' -o -name '*.db-*' -o -name '*.sqlite' -o -name '*.sqlite3' -o -name '*.sqlite-*' -o -name '*.sqlite3-*' -o -name 'db.json' -o -path '*/data/*.json' \\) -print`;
-export const SAVE_DATA = (to: string) => `${DATA_FIND} > ${to}.list && { [ -s ${to}.list ] && tar -cf ${to}.tar -T ${to}.list || rm -f ${to}.tar; }; true`;
-export const RESTORE_DATA = (from: string) => `${DATA_FIND} | while IFS= read -r f; do rm -f "$f"; done; [ -f ${from}.tar ] && tar -xf ${from}.tar; true`;
-export const isDb = (f: string) => /\.(db|sqlite3?)$/.test(f);
-
 export function daytonaRunner(): Runner {
   let t: D.Target;
   const r: Runner = {
@@ -38,25 +34,27 @@ export function daytonaRunner(): Runner {
     async boot(repo, o) {
       t = await D.bootTarget(repo, o);
       Object.assign(r, { stack: t.stack, tree: t.tree, commit: t.commit, egress: t.egress });
-      await D.stopApp(t); await D.exec(t, SAVE_DATA('/tmp/doom-data')); await D.restart(t);
-      await D.upload(t, '/tmp/doom-crowd.mjs', readFileSync(CROWD_FILE, 'utf8'));
+      for (const f of [CROWD, DATA]) await D.upload(t, `/tmp/doom-${basename(f)}`, readFileSync(f, 'utf8'));
+      await D.stopApp(t); await D.exec(t, 'node /tmp/doom-data.mjs save /tmp/doom-snap'); await D.restart(t);
     },
     async crowd(input) {
       await D.upload(t, '/tmp/doom-in.json', JSON.stringify({ url: `http://localhost:${t.stack.port}`, ...input }));
       await D.sh(t.sandbox, 'node /tmp/doom-crowd.mjs /tmp/doom-in.json /tmp/doom-out.json', undefined, 120);
       return JSON.parse(await D.download(t, '/tmp/doom-out.json'));
     },
-    async reset() { await D.stopApp(t); await D.exec(t, RESTORE_DATA('/tmp/doom-data')); await D.restart(t); },
+    async reset() { await D.stopApp(t); await D.exec(t, 'node /tmp/doom-data.mjs restore /tmp/doom-snap'); await D.restart(t); },
     async databases() {
       const dir = mkdtempSync(join(tmpdir(), 'doom-db-'));
-      await D.exec(t, `rm -rf /tmp/doom-out && mkdir -p /tmp/doom-out && ${DATA_FIND} | xargs -r ls -t > /tmp/doom-out/list; n=0; while IFS= read -r f; do cp "$f" "/tmp/doom-out/$(echo "$f" | sed 's|^\\./||; s|/|__|g')"; done < /tmp/doom-out/list; tar -cf /tmp/doom-out.tar -C /tmp/doom-out .`);
+      await D.exec(t, 'node /tmp/doom-data.mjs dbs /tmp/doom-out && tar -cf /tmp/doom-out.tar -C /tmp/doom-out .');
       writeFileSync(join(dir, 'out.tar'), await D.downloadRaw(t, '/tmp/doom-out.tar'));
       spawnSync('tar', ['-xf', 'out.tar'], { cwd: dir });
       return listDbs(dir);
     },
     async deploy(files) {
+      await D.stopApp(t);
       for (const [rel, c] of Object.entries(files)) await D.writeFile(t, rel, c);
-      if (t.stack.build) { await D.stopApp(t); try { await D.sh(t.sandbox, t.stack.build, D.appDir(t.stack), 600, t.stack.env); } catch (e: any) { throw new Error(`build failed: ${String(e.message).slice(-900)}`); } }
+      await D.exec(t, `node /tmp/doom-data.mjs keep /tmp/doom-snap ${inApp(r, Object.keys(files))}`);
+      if (t.stack.build) { try { await D.sh(t.sandbox, t.stack.build, D.appDir(t.stack), 600, t.stack.env); } catch (e: any) { throw new Error(`build failed: ${String(e.message).slice(-900)}`); } }
       await D.restart(t);
     },
     async teardown() { if (t) await D.teardown([t.sandbox]); },
@@ -64,10 +62,9 @@ export function daytonaRunner(): Runner {
   return r;
 }
 
-function listDbs(dir: string): string[] {
-  const order = readFileSync(join(dir, 'list'), 'utf8').split('\n').filter(Boolean).map((f) => f.replace(/^\.\//, '').replace(/\//g, '__'));
-  return order.filter(isDb).map((f) => join(dir, f));
-}
+/** Repo paths as shell arguments relative to the app folder (files outside it are not part of the snapshot). */
+const inApp = (r: Runner, files: string[]) => files.filter((f) => !r.stack.dir || f.startsWith(`${r.stack.dir}/`)).map((f) => `'${(r.stack.dir ? f.slice(r.stack.dir.length + 1) : f).replace(/'/g, `'\\''`)}'`).join(' ');
+const listDbs = (dir: string) => readdirSync(dir).filter((f) => f.endsWith('.db')).sort().map((f) => join(dir, f));
 
 /**
  * Local runner: the app runs from a copy of the folder, so Doom never writes to your files or your
@@ -122,26 +119,26 @@ export function localRunner(): Runner {
       if (r.stack.build) { o?.log?.(`build: ${r.stack.build}`); try { sh(r.stack.build, r.stack.env); } catch (e: any) { throw new BootError(`build failed: ${e.message}`); } }
       r.commit = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8' }).stdout?.trim() || undefined;
       await start(); await stop();
-      sh(SAVE_DATA(join(work, 'data')));
+      sh(`node "${DATA}" save "${join(work, 'snap')}"`);
       await start();
     },
     async crowd(input) {
       const i = join(work, 'in.json'), out = join(work, 'out.json');
       writeFileSync(i, JSON.stringify({ url: url(), ...input }));
-      await new Promise<void>((res, rej) => spawn('node', [CROWD_FILE, i, out], { stdio: 'ignore' }).on('close', (c) => (c === 0 ? res() : rej(new Error(`crowd exited ${c}`)))));
+      await new Promise<void>((res, rej) => spawn('node', [CROWD, i, out], { stdio: 'ignore' }).on('close', (c) => (c === 0 ? res() : rej(new Error(`crowd exited ${c}`)))));
       return JSON.parse(readFileSync(out, 'utf8'));
     },
-    async reset() { await stop(); sh(RESTORE_DATA(join(work, 'data'))); await start(); },
+    async reset() { await stop(); sh(`node "${DATA}" restore "${join(work, 'snap')}"`); await start(); },
     async databases() {
       const dir = mkdtempSync(join(work, 'db-'));
-      const files = sh(`${DATA_FIND} | while IFS= read -r f; do ls -t "$f"; done`).split('\n').filter(Boolean);
-      writeFileSync(join(dir, 'list'), files.join('\n'));
-      for (const f of files) cpSync(join(appDir(), f), join(dir, f.replace(/^\.\//, '').replace(/\//g, '__')));
+      sh(`node "${DATA}" dbs "${dir}"`);
       return listDbs(dir);
     },
     async deploy(files) {
+      await stop();
       for (const [rel, c] of Object.entries(files)) writeFileSync(join(root, rel), c);
-      if (r.stack.build) { await stop(); try { sh(r.stack.build, r.stack.env); } catch (e: any) { throw new Error(`build failed: ${e.message}`); } } else await stop();
+      sh(`node "${DATA}" keep "${join(work, 'snap')}" ${inApp(r, Object.keys(files))}`);
+      if (r.stack.build) try { sh(r.stack.build, r.stack.env); } catch (e: any) { throw new Error(`build failed: ${e.message}`); }
       await start();
     },
     async teardown() { await stop(); if (work && basename(work).startsWith('doom-local-')) rmSync(work, { recursive: true, force: true }); },

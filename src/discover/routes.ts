@@ -257,7 +257,8 @@ function svelteRoutes(tree: Tree): Route[] {
     else {
       const a = src.search(/export\s+const\s+actions\b/); if (a < 0) continue;
       const end = blockEnd(src, a), body = src.slice(a, end < 0 ? undefined : end);
-      for (const x of body.matchAll(/^\s{1,8}(?:async\s+)?(\w+)\s*(?::\s*(?:async\s*)?\(|\()/gm)) out.push({ method: 'POST', path: x[1] === 'default' ? path : `${path}?/${x[1]}`, file: f, line: lineAt(src, a + x.index!), handler: handlerAt(f, src, a + x.index!, x[1]) });
+      const keys = [...body.matchAll(/^([ \t]+)(?:async\s+)?(\w+)\s*(?::\s*(?:async\s*)?\(|\()/gm)], indent = keys[0]?.[1];   // the object's own keys only
+      for (const [whole, pad, name, at] of keys.map((k) => [k[0], k[1], k[2], k.index!] as const)) if (pad === indent && whole) out.push({ method: 'POST', path: name === 'default' ? path : `${path}?/${name}`, file: f, line: lineAt(src, a + at), handler: handlerAt(f, src, a + at, name) });
     }
   }
   return out;

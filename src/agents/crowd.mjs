@@ -41,7 +41,7 @@ function encode(step, actor, host) {
     if (step.form) { body = new URLSearchParams(Object.entries(b).map(([k, v]) => [k, String(v)])).toString(); headers['Content-Type'] = 'application/x-www-form-urlencoded'; }
     else { body = JSON.stringify(b); headers['Content-Type'] = 'application/json'; }
   }
-  if (step.method !== 'GET' && step.method !== 'HEAD') headers['Content-Length'] = String(Buffer.byteLength(body));
+  if (step.method !== 'GET' && step.method !== 'HEAD') { headers['Content-Length'] = String(Buffer.byteLength(body)); headers.Origin = `http://${host}`; }   // browsers send Origin; some apps check it
   const jar = Object.entries(actor.cookies);
   if (jar.length) headers.Cookie = jar.map(([k, v]) => `${k}=${v}`).join('; ');
   for (const [k, v] of Object.entries(step.headers ?? {})) headers[k] = String(fill(v, actor.vars)).replace(/[\r\n]/g, '');
