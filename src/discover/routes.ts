@@ -10,6 +10,7 @@ export interface Route {
   path: string;             // Express style: /api/users/:id
   file: string;             // where the route is declared
   line: number;
+  middleware?: string[];    // names passed before the handler, e.g. requireAuth
   handler?: Handler;        // where the logic lives (may be another file)
 }
 
@@ -127,6 +128,7 @@ function expressRoutes(tree: Tree): Route[] {
       // the handler is the last argument: inline function, or an identifier / member reference
       const rest = src.slice(argsAt, argsAt + 4000);
       let handler: Handler | undefined;
+      const middleware = (rest.match(/^\s*((?:[\w.]+\s*,\s*)*)/)?.[1] ?? '').split(',').map((x) => x.trim()).filter(Boolean);
       const inline = rest.match(/^\s*(?:[\w.]+\s*,\s*)*(async\s*)?(?:function\b[^(]*\([^)]*\)|\([^)]*\)\s*=>|\w+\s*=>)\s*\{/);
       if (inline) handler = handlerAt(f, src, argsAt + inline.index!);
       else {
@@ -137,7 +139,7 @@ function expressRoutes(tree: Tree): Route[] {
           handler = findFunction(tree, prop, prefer);
         }
       }
-      out.push({ method, path, file: f, line: lineAt(src, x.index!), handler });
+      out.push({ method, path, file: f, line: lineAt(src, x.index!), middleware, handler });
     }
   }
   return out;
