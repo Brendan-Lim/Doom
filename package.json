@@ -1,15 +1,12 @@
 {
-  "name": "breach-replay",
+  "name": "doom",
   "private": true,
   "type": "module",
   "scripts": {
-    "run": "tsx src/orchestrator.ts",
+    "doom": "node --env-file-if-exists=.env.local --disable-warning=ExperimentalWarning --import tsx src/orchestrator.ts",
+    "local": "LOCAL=1 npm run doom --",
     "hello": "node --env-file=.env.local --import tsx src/sponsors/daytona.ts --hello",
-    "prewarm": "node --env-file=.env.local --import tsx src/sponsors/daytona.ts --prewarm",
-    "demo": "node --env-file=.env.local --import tsx src/orchestrator.ts",
-    "local": "LOCAL=1 tsx src/orchestrator.ts",
-    "board": "tsx src/serve-board.ts",
-    "test": "node --import tsx --test test/*.test.ts",
+    "test": "node --disable-warning=ExperimentalWarning --import tsx --test test/*.test.ts",
     "typecheck": "tsc",
     "report": "tsx src/report.ts",
     "open-pr": "tsx src/pr.ts"

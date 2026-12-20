@@ -4,7 +4,6 @@
 
 export interface Tree { files: string[]; contents: Record<string, string> }
 
-export interface DbConfig { kind: 'sqlite'; path: string }
 export interface DoomConfig {
   dir?: string;               // app folder relative to the repo root
   install?: string;
@@ -14,9 +13,7 @@ export interface DoomConfig {
   port?: number;
   health?: string;            // path that answers once the app is up (default "/")
   env?: Record<string, string>;
-  db?: DbConfig;
-  reset?: string;             // command that restores test data between rounds
-  auth?: { header: string; value: string }; // test-user credentials for routes behind login
+  promises?: unknown[];       // a saved break list (runs/<id>/promises.json); used instead of asking the model
 }
 
 export type Framework = 'next' | 'nest' | 'fastify' | 'express' | 'koa' | 'hono' | 'node';

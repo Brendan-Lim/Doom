@@ -1,190 +1,116 @@
-// Shareable proof report: render a finished run's board into ONE self-contained HTML page.
-// No polling, no external requests, print-friendly — the artifact you attach to a PR or send a team.
-//   npm run report -- [runs/<id>/board.json] [--out report.html]
-// Default input: the newest runs/*/board.json. Default output: report.html next to it.
+// The proof report: one finished run as ONE self-contained HTML page, in the site's look.
+// No scripts, no outside requests, prints well: the file to attach to a PR or send to a team.
+//   npm run report -- [runs/<id>/board.json] [--out report.html]      (default: the newest run)
 import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
-import { join, dirname } from 'node:path';
-import type { Board, Attack, Finding, AttackId } from './board.js';
+import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import type { Board, PromiseRecord, Try } from './board.js';
+import { STATUS, alone, crowdAfter, crowdBefore, egress, fixOf, headline, isBug, metric, repoName, s, squares, tally } from '../web/assets/words.js';
 
-const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+const esc = (v: unknown) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+const asset = (f: string) => readFileSync(new URL(f, import.meta.url));
+let font = ''; try { font = asset('./assets/archivo-doom.woff2').toString('base64'); } catch {}
+let knight = ''; try { knight = asset('../web/assets/knight.svg').toString('utf8').replace(/<\?xml.*?\?>/, ''); } catch {}
 
-const INCIDENT: Record<string, string> = {
-  'starbucks-2015': 'Starbucks gift cards, 2015 — a balance transfer ran twice under a race.',
-  'optus-2022': 'Optus, 2022 — sequential IDs let records be read without login.',
-  'concurrent-save': 'Concurrent saves — the last writer wins and other edits are lost.',
-};
-const TITLE: Record<string, string> = { 'race-voucher': 'One-time action ran more than once', 'enum-idor': 'Records readable without login', 'lost-writes': 'Concurrent saves lost' };
-const UNIT: Record<string, string> = { 'race-voucher': 'times', 'enum-idor': 'records', 'lost-writes': 'saves' };
+const where = (p: PromiseRecord) => (p.file ? `${p.file}${p.line ? `:${p.line}` : ''}` : '');
+const num = (p: PromiseRecord, t: Try | undefined, none = '–') => { const m = metric(p, t); return m ? String(m.n) : none; };
 
-/** Group attacks by id, keeping the first (worst) and latest round. */
-function byAttack(b: Board) {
-  const ids = [...new Set(b.attacks.map((a) => a.id))];
-  return ids.map((id) => {
-    const rounds = b.attacks.filter((a) => a.id === id).sort((x, y) => x.round - y.round);
-    return { id, first: rounds[0], last: rounds[rounds.length - 1], rounds };
-  });
-}
-
-function verdictLine(b: Board) {
-  const groups = byAttack(b);
-  const greens = groups.filter((g) => g.last.verdict === 'green').length;
-  const reds = groups.filter((g) => g.last.verdict === 'red').length;
-  if (!groups.length) return { cls: 'none', text: 'No attacks ran.' };
-  if (reds) return { cls: 'red', text: `${reds} of ${groups.length} still failing after patching.` };
-  return { cls: 'green', text: `All ${greens} proven bugs fixed and re-verified.` };
-}
-
-function attackCard(g: { id: string; first: Attack; last: Attack; rounds: Attack[] }) {
-  const unit = UNIT[g.id] ?? '';
-  const fixed = g.first.verdict === 'red' && g.last.verdict === 'green';
-  const before = g.first.observed ?? '—', after = g.last.observed ?? '—';
-  const sent = g.first.sent ? `${g.first.sent} synchronized requests` : '';
-  return `<div class="proof ${g.last.verdict}">
-    <div class="proof-h"><span class="proof-t">${esc(TITLE[g.id] ?? g.id)}</span><span class="badge ${g.last.verdict}">${fixed ? 'FIXED' : g.last.verdict.toUpperCase()}</span></div>
-    <div class="incident">${esc(INCIDENT[g.first.incident] ?? g.first.incident)}</div>
-    <div class="ba">
-      <div class="col"><div class="n red">${esc(before)}</div><div class="lbl">before · ${esc(unit)}</div></div>
-      <div class="arrow">→</div>
-      <div class="col"><div class="n green">${esc(after)}</div><div class="lbl">after · expected ${esc(g.last.expected)}</div></div>
-    </div>
-    ${sent ? `<div class="sub">${esc(sent)}</div>` : ''}
-    <div class="sub rounds">${g.rounds.map((r) => `r${r.round}: ${esc(r.observed ?? '…')} ${r.verdict === 'green' ? '✓' : '✗'}`).join(' · ')}</div>
-  </div>`;
+function grid(p: PromiseRecord, t: Try | undefined, bad: boolean) {
+  const sq = squares(p, t); if (!sq) return '';
+  return `<div class="units" aria-hidden="true">${[...sq].map((c) => `<b class="${c === 'x' ? 'red' : c === 'y' ? (bad && p.attack !== 'keep-all' ? 'red' : 'ok') : ''}"></b>`).join('')}</div>`;
 }
 
 function diffHtml(diff: string) {
-  return esc(diff).split('\n').map((l) => {
-    const c = l.startsWith('+') && !l.startsWith('+++') ? 'add' : l.startsWith('-') && !l.startsWith('---') ? 'del' : l.startsWith('@@') ? 'hunk' : '';
-    return `<span class="${c}">${l || ' '}</span>`;
-  }).join('\n');
+  return diff.trimEnd().split('\n').filter((l) => !/^(diff --git|index )/.test(l)).map((l) => {
+    const c = /^(\+\+\+|---) /.test(l) ? 'h' : l[0] === '+' ? 'a' : l[0] === '-' ? 'd' : l.startsWith('@@') ? 'h' : '';
+    return `<span class="${c}">${esc(l) || ' '}</span>`;
+  }).join('');
 }
 
-function patchSection(b: Board) {
-  const patches = b.attacks.map((a) => a.patch).filter((p): p is NonNullable<typeof p> => !!p && p.status === 'applied' && !!p.diff && !p.diff.startsWith('('));
-  const refs = b.attacks.map((a) => a.patch).filter((p) => p?.diff?.startsWith('('));
-  if (!patches.length && !refs.length) return '';
-  return `<section><h2>The fix</h2>
-    ${patches.map((p) => `<div class="patch"><div class="sub">${esc(p.file)} · ${esc(p.source)} patch, attempt ${p.attempt}</div><pre class="diff">${diffHtml(p.diff)}</pre></div>`).join('')}
-    ${refs.map((p) => `<div class="sub">${esc(p!.file)}: ${esc(p!.diff)}</div>`).join('')}
+function bug(p: PromiseRecord) {
+  const b = crowdBefore(p), a = crowdAfter(p), one = alone(p), fix = fixOf(p), m = metric(p, b), tries = p.tries.filter((t) => t.stage === 'before' && t.mode === 'crowd');
+  const broke = tries.filter((t) => t.held === false).length;
+  return `<section class="bug"><div class="top"><h2>${esc(p.title)}</h2><span class="chip ${STATUS[p.status][0]}">${STATUS[p.status][1]}</span></div>
+  <p class="lede">${esc(p.harm)}${/[.!?]$/.test(p.harm) ? '' : '.'}</p>
+  <div class="ba"><figure>${grid(p, b, true)}<figcaption><b class="bad">${num(p, b)}</b> before · ${esc(m?.say ?? '')}</figcaption></figure>
+  ${fix && a ? `<span class="to">→</span><figure>${grid(p, a, false)}<figcaption><b class="ok">${num(p, a)}</b> after · ${esc(metric(p, a)?.say ?? '')}</figcaption></figure>` : ''}</div>
+  <dl><div><dt>Where</dt><dd><code>${esc(p.route)}</code>${where(p) ? `<br><code>${esc(where(p))}</code>` : ''}</dd></div>
+  <div><dt>Why it breaks</dt><dd>${esc(p.why)}</dd></div>
+  <div><dt>One at a time</dt><dd>${one ? `held: ${esc(metric(p, one)?.say ?? '')} (${s(one.sent, 'request')} in turn)` : 'not a crowd bug by nature: one stranger is enough'}</dd></div>
+  <div><dt>With the crowd</dt><dd>broke ${broke} of ${s(tries.length, 'time')}${b?.spreadMs !== undefined ? `, ${b.sent} requests released within ${b.spreadMs} ms` : ''}</dd></div></dl>
+  ${fix ? `<h3>The fix</h3><p>${esc(fix.why)} Written by Qwen, attempt ${fix.attempt}. The same crowd was sent again ${s(p.tries.filter((t) => t.stage === 'after' && t.attempt === fix.attempt && t.mode === 'crowd').length, 'time')}.</p><pre>${diffHtml(fix.diff)}</pre>`
+    : p.patches.length ? `<h3>Not fixed</h3><p>${s(p.patches.length, 'attempt')}. Last problem: ${esc(p.patches[p.patches.length - 1].error ?? 'unknown')}</p>` : '<h3>Not fixed</h3><p>No model key was set, so Doom only proved the bug.</p>'}
   </section>`;
 }
 
-function findingRow(f: Finding) {
-  const ev = Object.entries(f.evidence ?? {}).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${esc(k)}: ${esc(typeof v === 'object' ? JSON.stringify(v) : v)}`).join(' · ');
-  return `<li><span class="sev ${esc(f.severity)}">${esc(f.severity)}</span> <b>${esc(f.title)}</b><div class="sub">${esc(f.agent)} · ${ev.slice(0, 220)}</div></li>`;
+export function renderReport(b: Board): string {
+  const h = headline(b), t = tally(b), bugs = b.promises.filter(isBug), app = b.app, date = b.startedAt.slice(0, 10);
+  const secs = b.endedAt ? Math.round((+new Date(b.endedAt) - +new Date(b.startedAt)) / 1000) : undefined;
+  const first = bugs[0], m = first && metric(first, crowdBefore(first));
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Doom · Proof report · ${esc(repoName(b))}</title>
+<style>
+${font ? `@font-face{font-family:Doom;src:url(data:font/woff2;base64,${font}) format("woff2");font-weight:900}` : ''}
+:root{--bg:#04190E;--sf:#072616;--ln:#236641;--hl:#15482B;--ink:#F3FFE9;--ink2:#CBE9D2;--ink3:#98C4A6;--lime:#B9FF5E;--bad:#FF5A45;--ok:#4DFF94;--warn:#FFD35C}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:980px;margin:0 auto;padding:40px 28px 72px}code,pre,.m{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}code{font-size:.9em;overflow-wrap:anywhere}
+h1,h2{font-family:Doom,"Arial Narrow",Impact,sans-serif;font-weight:900;text-transform:uppercase;line-height:.92;letter-spacing:-.01em;margin:0;text-wrap:balance}
+.brand{display:flex;gap:10px;align-items:center;font-weight:700;font-size:18px;margin-bottom:44px}.brand svg{width:28px;height:28px}.brand span{margin-left:auto;color:var(--ink3);font-weight:400;font-size:13px}
+h1{font-size:clamp(46px,9vw,96px)}h1.ok{color:var(--ok)}h1.bad{color:var(--bad)}h2{font-size:clamp(30px,5vw,48px)}h3{margin:30px 0 6px;font-size:17px}
+p{margin:0}.lede{color:var(--ink2);font-size:18px;margin-top:14px;max-width:60ch}.meta{color:var(--ink3);font-size:13.5px;margin-top:20px;overflow-wrap:anywhere}
+.chip{display:inline-block;padding:3px 10px;font-size:13px;font-weight:650;white-space:nowrap;background:#0B321E;border:1px solid var(--ln);color:var(--ink2)}.chip.ok{color:var(--ok);background:#0C4627;border-color:#2A8A52}.chip.bad{color:#FF8B7A;background:#3B130F;border-color:#7A2A20}.chip.warn{color:var(--warn);background:#39320F;border-color:#6b5c1d}
+.tw{overflow-x:auto;margin-top:44px}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:13px 14px 13px 0;border-bottom:1px solid var(--hl);vertical-align:top}th{font-size:13px;color:var(--ink3);font-weight:600}td.n{font-size:20px;font-weight:700;white-space:nowrap}td small{display:block;color:var(--ink3);font-size:13.5px}
+.bug{margin-top:64px;padding-top:34px;border-top:6px solid var(--ln)}.top{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.ba{display:flex;gap:26px;align-items:center;flex-wrap:wrap;margin:26px 0}figure{margin:0}.units{display:grid;grid-template-columns:repeat(18,14px);gap:3px}.units b{height:14px;box-shadow:inset 0 0 0 1px #3d7656}.units .red{background:var(--bad);box-shadow:none}.units .ok{background:var(--ok);box-shadow:none}
+figcaption{margin-top:10px;color:var(--ink2);font-size:14.5px}figcaption b{font-size:26px;margin-right:4px}b.bad{color:var(--bad)}b.ok{color:var(--ok)}.to{font-size:28px;color:var(--ink3)}
+dl{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:0 32px}dl div{padding:12px 0;border-top:1px solid var(--hl)}dt{font-size:13px;color:var(--ink3)}dd{margin:2px 0 0;color:var(--ink2)}
+pre{margin:14px 0 0;padding:12px 0;background:var(--sf);border:1px solid var(--hl);font-size:12.5px;line-height:1.65;overflow-x:auto}pre span{display:block;padding:0 16px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink2)}pre .a{background:#0e3d22;color:#C9F5DA}pre .d{background:#3a1712;color:#F3C2BD}pre .h{color:var(--ink3)}
+footer{margin-top:64px;padding-top:18px;border-top:1px solid var(--hl);color:var(--ink3);font-size:13.5px}a{color:var(--lime)}
+@media(max-width:640px){main{padding:26px 18px 56px}dl{grid-template-columns:1fr}.units{grid-template-columns:repeat(18,minmax(0,1fr));width:100%;max-width:300px}.units b{height:auto;aspect-ratio:1}.to{display:none}figure{width:100%}}
+@media print{:root{--bg:#fff;--sf:#f6f8f6;--ink:#111;--ink2:#222;--ink3:#555;--ok:#0a7a3a;--bad:#c22a14;--hl:#ccc;--ln:#999}.bug{break-inside:avoid}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}pre .a{background:#e6f6ea;color:#111}pre .d{background:#fbe9e6;color:#111}}
+</style></head><body><main>
+<div class="brand">${knight}doom<span>Proof report</span></div>
+<h1 class="${h.tone}">${esc(h.text)}</h1>
+${b.status === 'error' ? `<p class="lede">${esc((b.error ?? '').split('\n')[0])}</p>${(b.error ?? '').includes('\n') ? `<pre><span>${esc(b.error!.split('\n').slice(1).join('\n').trim())}</span></pre>` : ''}` : b.story ? `<p class="lede">${esc(b.story.what)}${first && m ? ` <b>${esc(first.title)}</b> was the first promise to go: ${esc(m.say)}.` : ''}</p>` : ''}
+<p class="meta">${esc(repoName(b))}${app?.commit ? ` · commit ${esc(app.commit.slice(0, 7))}` : ''} · ${esc(date)}${secs ? ` · ${Math.floor(secs / 60)} min ${secs % 60} s` : ''}${b.pullRequest?.url ? ` · <a href="${esc(b.pullRequest.url)}">fix pull request</a>` : ''}</p>
+${b.promises.length ? `<div class="tw"><table><thead><tr><th>What this app promises</th><th>One at a time</th><th>${b.crowd} at once</th><th>After the fix</th><th>Result</th></tr></thead><tbody>
+${b.promises.map((p) => `<tr><td><b>${esc(p.title)}</b><small>${esc(p.status === 'untested' || p.status === 'not-crowd' || p.status === 'unproven' ? p.note : p.route)}</small></td><td>${p.attack === 'private' ? '–' : alone(p)?.held ? 'held' : alone(p)?.held === false ? 'broke' : '–'}</td><td class="n">${num(p, crowdBefore(p))}<small>${esc(metric(p, crowdBefore(p))?.unit ?? '')}</small></td><td class="n">${fixOf(p) ? num(p, crowdAfter(p)) : '–'}</td><td><span class="chip ${STATUS[p.status][0]}">${STATUS[p.status][1]}</span></td></tr>`).join('\n')}
+</tbody></table></div>` : ''}
+${bugs.map(bug).join('\n')}
+${app ? `<section class="bug"><h2>How it ran</h2><dl style="margin-top:22px">
+<div><dt>Copy of the app</dt><dd>${b.target === 'daytona' ? 'Private Daytona sandbox' : 'A copied folder on this machine'}. ${esc(app.framework)}, started with <code>${esc(app.start)}</code></dd></div>
+<div><dt>Outbound network</dt><dd>${esc(egress(b))}</dd></div>
+<div><dt>Crowd</dt><dd>${b.crowd} requests, held at the last byte and released together. The app's data is reset before every try.</dd></div>
+<div><dt>Break list</dt><dd>${b.promises[0]?.source === 'qwen' ? `Written by Qwen (${esc(b.models?.planner)}) from this app's code` : b.promises[0]?.source === 'repo' ? "Read from the repo's doom.json" : 'Built-in rules, no model'}. Attack methods and verdicts are fixed code.</dd></div></dl></section>` : ''}
+<footer>${bugs.length || t.held ? 'A bug counts only if the app is fine one person at a time, breaks with a crowd, and breaks again on another try. Records a stranger can read need no crowd: they are checked twice. ' : ''}Nothing was sent to a live site. Made by <a href="https://github.com/Brendan-Lim/Doom">Doom</a>, run ${esc(b.runId)}.</footer>
+</main></body></html>`;
 }
 
-/** Compact Markdown summary for CI step summaries and logs. */
+/** The same result in a few lines, for CI summaries and the terminal. */
 export function markdownSummary(b: Board): string {
-  const v = verdictLine(b);
-  const rows = byAttack(b).map((g) => {
-    const fixed = g.first.verdict === 'red' && g.last.verdict === 'green';
-    const icon = g.last.verdict === 'green' ? (fixed ? '✅ fixed' : '✅') : '❌';
-    return `| ${TITLE[g.id] ?? g.id} | ${g.first.observed ?? '—'} | ${g.last.observed ?? '—'} | ${g.last.expected} | ${icon} |`;
-  });
-  const out = [
-    `### Doom — ${v.text}`, '',
-    `Target: \`${b.repo}\`${b.app?.commit ? ` @ \`${b.app.commit.slice(0, 7)}\`` : ''}`, '',
-    '| Bug | Before | After | Expected | Result |', '|---|---|---|---|---|', ...rows,
-  ];
-  if (b.error) out.push('', `> ⚠️ ${b.error}`);
-  if (b.pullRequest?.url) out.push('', `Fix PR: ${b.pullRequest.url}`);
+  const cell = (v: unknown) => String(v ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
+  const out = [`### Doom: ${headline(b).text}`, '', `\`${repoName(b)}\`${b.app?.commit ? ` @ \`${b.app.commit.slice(0, 7)}\`` : ''}${b.story ? `. ${b.story.what}` : ''}`, ''];
+  if (b.promises.length) out.push(`| Promise | Where | ${b.crowd} at once | After the fix | Result |`, '|---|---|---|---|---|',
+    ...b.promises.map((p) => `| ${cell(p.title)} | \`${cell(where(p) || p.route)}\` | ${cell(metric(p, crowdBefore(p))?.say ?? '–')} | ${cell(fixOf(p) ? metric(p, crowdAfter(p))?.say : '–')} | ${STATUS[p.status][1]}${!isBug(p) && p.note ? ` (${cell(p.note)})` : ''} |`));
+  if (b.error) out.push('', `> ${b.error.split('\n')[0]}`);
+  if (b.pullRequest?.url) out.push('', `Fix pull request: ${b.pullRequest.url}`);
   return out.join('\n') + '\n';
 }
 
-export function renderReport(b: Board): string {
-  const v = verdictLine(b);
-  const groups = byAttack(b);
-  const app = b.app;
-  const date = (b.updatedAt || new Date().toISOString()).slice(0, 10);
-  const routes = (app?.routes ?? []).filter((r) => r.probes.length);
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Doom report · ${esc(b.repo)}</title>
-<style>
-  :root{--bg:#0A0F0B;--surface:#111A13;--line:#24332A;--brand:#1E6B3A;--brand2:#2F9E58;--steel:#8C9A93;--text:#E8EFEA;--red:#FF4A3D;--green:#3DFF8A;--amber:#F2B84B}
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
-  .wrap{max-width:860px;margin:0 auto;padding:40px 24px 80px}
-  header{display:flex;align-items:center;gap:12px;margin-bottom:8px}
-  header h1{font-size:22px;margin:0;letter-spacing:.02em}
-  .repo{color:var(--steel);font:13px ui-monospace,monospace;word-break:break-all}
-  .headline{margin:22px 0 6px;font-size:28px;font-weight:700;letter-spacing:-.01em}
-  .headline.green{color:var(--green)} .headline.red{color:var(--red)}
-  .meta{color:var(--steel);font:13px ui-monospace,monospace;margin-bottom:28px}
-  h2{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--steel);margin:34px 0 14px}
-  .proofs{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
-  .proof{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px}
-  .proof.green{border-color:color-mix(in srgb,var(--green) 40%,transparent)} .proof.red{border-color:color-mix(in srgb,var(--red) 40%,transparent)}
-  .proof-h{display:flex;align-items:center;gap:10px;justify-content:space-between}
-  .proof-t{font-weight:600}
-  .badge{font:700 10px ui-monospace,monospace;letter-spacing:.08em;padding:3px 8px;border-radius:999px;border:1px solid var(--line);color:var(--steel)}
-  .badge.green{color:var(--green);border-color:color-mix(in srgb,var(--green) 40%,transparent)} .badge.red{color:var(--red);border-color:color-mix(in srgb,var(--red) 40%,transparent)}
-  .incident{color:var(--steel);font-size:13px;margin:8px 0 14px}
-  .ba{display:flex;align-items:center;gap:14px}
-  .ba .col{text-align:center;flex:1} .ba .n{font:700 40px/1 ui-monospace,monospace} .ba .n.red{color:var(--red)} .ba .n.green{color:var(--green)}
-  .ba .arrow{color:var(--steel);font-size:24px} .lbl{color:var(--steel);font-size:11px;margin-top:4px;text-transform:uppercase;letter-spacing:.06em}
-  .sub{color:var(--steel);font-size:12px} .rounds{margin-top:10px;font-family:ui-monospace,monospace}
-  section{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-top:14px}
-  ul{list-style:none;margin:0;padding:0} li{padding:9px 0;border-bottom:1px solid var(--line)} li:last-child{border-bottom:0}
-  .sev{font:600 10px ui-monospace,monospace;text-transform:uppercase;padding:2px 6px;border-radius:999px;border:1px solid var(--line);color:var(--steel)}
-  .sev.critical{color:var(--red);border-color:color-mix(in srgb,var(--red) 40%,transparent)} .sev.high{color:var(--amber)}
-  pre.diff{font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow:auto;margin:10px 0 0;background:#0A0F0B;border:1px solid var(--line);border-radius:8px;padding:12px}
-  .diff .add{color:var(--green)} .diff .del{color:var(--red)} .diff .hunk{color:var(--brand2)}
-  .app{font:12px/1.6 ui-monospace,monospace;color:var(--steel)} .app b{color:var(--text)}
-  table{width:100%;border-collapse:collapse;font:13px ui-monospace,monospace} td,th{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)} th{color:var(--steel);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.06em}
-  .probe{color:var(--steel)} .probe.race{color:var(--red)} .probe.enum{color:var(--amber)} .probe.lost-write{color:var(--brand2)}
-  footer{color:var(--steel);font-size:12px;margin-top:40px;text-align:center}
-  a{color:var(--brand2)}
-  @media print{body{background:#fff;color:#111}.proof,section{break-inside:avoid}}
-</style></head><body><div class="wrap">
-<header>
-  <svg width="26" height="30" viewBox="0 0 30 34" aria-hidden="true"><path d="M15 1 28 6v12c0 8-6 13-13 15C8 31 2 26 2 18V6z" fill="#1E6B3A" stroke="#8C9A93" stroke-width="1.5"/><rect x="6" y="13" width="18" height="3" rx="1" fill="#0A0F0B"/><path d="M15 16v9" stroke="#0A0F0B" stroke-width="2"/></svg>
-  <h1>Doom report</h1>
-</header>
-<div class="repo">${esc(b.repo)}${app?.commit ? ` · ${esc(app.commit.slice(0, 7))}` : ''}${app?.ref ? ` · ${esc(app.ref)}` : ''}</div>
-<div class="headline ${v.cls}">${esc(v.text)}</div>
-<div class="meta">${esc(date)} · run ${esc(b.runId)} · ${b.round} round${b.round === 1 ? '' : 's'}${b.pullRequest ? ` · <a href="${esc(b.pullRequest.url ?? '#')}">PR ${esc(b.pullRequest.branch)}</a>` : ''}</div>
-
-${b.error ? `<section style="border-color:var(--red)"><b>Could not complete:</b> ${esc(b.error)}</section>` : ''}
-
-<h2>What Doom proved</h2>
-<div class="proofs">${groups.map(attackCard).join('') || '<div class="sub">No attacks ran.</div>'}</div>
-
-${patchSection(b)}
-
-<section><h2 style="margin-top:0">Findings</h2><ul>${b.findings.slice().reverse().map(findingRow).join('') || '<li class="sub">none</li>'}</ul></section>
-
-${app ? `<section><h2 style="margin-top:0">How Doom booted it</h2>
-  <div class="app"><b>${esc(app.framework)}</b> · ${esc(app.pm)} · start <b>${esc(app.start)}</b> on :${app.port} · ${esc({ blocked: 'network blocked', restricted: 'network restricted', open: 'network open' }[app.egress] ?? app.egress)}${app.notes?.length ? ' · ' + esc(app.notes.join('; ')) : ''}</div>
-  ${routes.length ? `<table><thead><tr><th>Method</th><th>Route</th><th>Probe</th><th>Why</th></tr></thead><tbody>${routes.map((r) => `<tr><td>${esc(r.method)}</td><td>${esc(r.path)}${r.targetedBy ? ' ✓' : ''}</td><td>${r.probes.map((p) => `<span class="probe ${esc(p)}">${esc(p)}</span>`).join(' ')}</td><td class="sub">${esc((r.reasons ?? [])[0] ?? '')}</td></tr>`).join('')}</tbody></table>` : ''}
-</section>` : ''}
-
-<footer>Generated by <a href="https://github.com/Brendan-Lim/Doom">Doom</a> — it finds the bugs your AI-built app only shows under real traffic, proves them, and patches them.</footer>
-</div></body></html>`;
+export function newestBoard(dir = 'runs'): string | undefined {
+  const at = (f: string) => { try { const st = statSync(f); return st.isFile() ? st.mtimeMs : 0; } catch { return 0; } };
+  try { return readdirSync(dir).map((d) => `${dir}/${d}/board.json`).filter(at).sort((a, b) => at(b) - at(a)).find((f) => JSON.parse(readFileSync(f, 'utf8')).version === 2); } catch { return undefined; }
+}
+export function readBoard(file: string): Board {
+  const b = JSON.parse(readFileSync(file, 'utf8')) as Board;
+  if (b.version !== 2) throw new Error(`${file} is from an older Doom. Run it again to get a report.`);
+  return b;
 }
 
-function newestBoard(): string | undefined {
-  try {
-    return readdirSync('runs').map((d) => `runs/${d}/board.json`).filter((f) => { try { return statSync(f).isFile(); } catch { return false; } })
-      .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
-  } catch { return undefined; }
-}
-
-export function reportFromFile(input: string): { html: string; board: Board } {
-  const board = JSON.parse(readFileSync(input, 'utf8')) as Board;
-  return { html: renderReport(board), board };
-}
-
-// CLI
-if (import.meta.url === `file://${process.argv[1]}`) {
-  const args = process.argv.slice(2);
-  const outFlag = args.indexOf('--out');
-  const out = outFlag >= 0 ? args[outFlag + 1] : undefined;
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  const args = process.argv.slice(2), i = args.indexOf('--out');
   const input = args.find((a) => a.endsWith('.json')) ?? newestBoard();
-  if (!input) { console.error('No board.json found. Run an attack first, or pass a path.'); process.exit(1); }
-  const { html, board } = reportFromFile(input);
-  const outPath = out ?? join(dirname(input), 'report.html');
-  writeFileSync(outPath, html);
-  const bad = board.attacks.filter((a) => a.round === board.round && a.verdict === 'red').length;
-  console.log(`report → ${outPath}  (${bad ? `${bad} still red` : 'all green'})`);
+  if (!input) { console.error('No run found. Run Doom first, or pass a board.json.'); process.exit(1); }
+  const out = i >= 0 ? args[i + 1] : join(dirname(input), 'report.html'), b = readBoard(input);
+  writeFileSync(out, renderReport(b)); console.log(`${headline(b).text} → ${out}`);
 }
