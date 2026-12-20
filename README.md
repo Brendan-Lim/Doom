@@ -40,6 +40,8 @@ Orchestrator (src/orchestrator.ts)  ──  findings board (src/board.ts) ──
    Proof report (src/report.ts) — one self-contained HTML page: before→after, the diff, the re-run
          │
    Open PR (src/pr.ts, --open-pr) — the fix on a doom/fix-* branch, evidence in the description
+
+GitHub Action (action.yml) — the same run on every pull request, fails the check on an unfixed bug
 ```
 
 - **Agents never talk to each other.** They return results to the orchestrator, which is the only writer of the board.
@@ -124,6 +126,26 @@ npm run open-pr -- runs/<id>/board.json --dry-run                        # clone
 ```
 
 Opening a PR writes to your repo, so it happens only with `--open-pr`; without it the command does a dry run. It clones the repo fresh, applies each proven fix on a `doom/fix-*` branch, and opens the PR with `gh` (uses your GitHub login). Only fixes Qwen actually wrote and that re-ran green are included — the reference fallback used by Doom's own fixture is never pushed. If a diff no longer applies to the current commit, that file is skipped and reported.
+
+### Run Doom on every pull request
+
+Add the GitHub Action and Doom tests each PR in CI — it boots the app in the runner, fires the concurrent traffic, and fails the check if a one-time action runs more than once or records are readable without login:
+
+```yaml
+# .github/workflows/doom.yml
+on: [pull_request]
+jobs:
+  doom:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Brendan-Lim/Doom@v1
+        with:
+          subdir: apps/api        # optional: the app folder in a monorepo
+          fail-on-red: true        # set false to report without failing the build
+```
+
+The result is written to the job summary and the proof report is uploaded as an artifact. People keep a check that runs on every PR; they forget a tool they ran once.
 
 ### Safety
 
