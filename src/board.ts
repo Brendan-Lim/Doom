@@ -61,7 +61,7 @@ export interface SandboxInfo {
 export interface AppInfo {     // how Doom booted the target (src/discover/stack.ts)
   dir: string; framework: string; pm: string; start: string; port: number;
   commit?: string; ref?: string;
-  egress: 'blocked' | 'open';
+  egress: 'blocked' | 'restricted' | 'open';
   notes: string[];
 }
 

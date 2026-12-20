@@ -12,7 +12,7 @@ export interface Handle { id: string }
 export interface Runner {
   kind: 'daytona' | 'local';
   url: string; token?: string; targetId: string;
-  stack?: Stack; tree?: Tree; commit?: string; egress?: 'blocked' | 'open';
+  stack?: Stack; tree?: Tree; commit?: string; egress?: 'blocked' | 'restricted' | 'open';
   boot(repo: string, o?: { ref?: string; subdir?: string; log?: (m: string) => void }): Promise<void>;
   workers(n: number, role: 'scout' | 'attacker'): Promise<Handle[]>;
   run<T>(hs: Handle[], script: string, env: (i: number) => Record<string, string>): Promise<(T | { error: string })[]>;

@@ -24,7 +24,7 @@ export interface Target {
   sandbox: Sandbox; url: string; token?: string;
   home: string;               // absolute working folder; the repo is cloned to <home>/app
   stack: Stack; tree: Tree; commit: string;
-  egress: 'blocked' | 'open';
+  egress: 'blocked' | 'restricted' | 'open'; // restricted = the Daytona org's own network policy (Tier 1/2)
 }
 export interface BootOptions { ref?: string; subdir?: string; log?: (msg: string) => void }
 
@@ -95,7 +95,10 @@ async function finish(sb: Sandbox, tree: Tree, stack: Stack, log: (m: string) =>
   const t: Target = { sandbox: sb, url: link.url.replace(/\/$/, ''), token: (link as any).token, home, stack, tree, commit, egress: 'open' };
   if (process.env.DOOM_EGRESS !== 'open') {
     try { await setEgress(sb, true); t.egress = 'blocked'; log('outbound network blocked: the app can reach nothing but its own sandbox'); }
-    catch (e: any) { log(`could not block outbound network (${String(e.message).slice(0, 120)}); continuing with egress open`); }
+    catch (e: any) {
+      if (/restricted and cannot be overridden/i.test(String(e.message))) { t.egress = 'restricted'; log('outbound network already restricted by the Daytona org policy'); }
+      else log(`could not block outbound network (${String(e.message).slice(0, 120)}); continuing with egress open`);
+    }
   }
   return t;
 }
