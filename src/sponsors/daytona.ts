@@ -2,6 +2,9 @@
 // the same sandbox, next to the app. Uses the v0 namespace of @daytona/sdk@2.
 // The pasted repo is untrusted code: it only ever runs inside this sandbox, with no secrets
 // mounted, and outbound traffic is blocked once dependencies are installed.
+import { readFileSync, readdirSync } from 'node:fs';
+import { basename } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Daytona } from '@daytona/sdk';
 import { TREE } from '../agents/tree.js';
 import { detectStack, BootError, type Stack, type Tree } from '../discover/stack.js';
@@ -15,10 +18,17 @@ export function client() {
   return _d.v0;
 }
 
-const SNAPSHOT = process.env.DAYTONA_SNAPSHOT || undefined; // pre-baked image for fast boot
+// Room to install and build a real app. The default 1 GB sandbox runs out on many repos.
+const IMAGE = process.env.DOOM_IMAGE || 'node:24-bookworm';
+const SIZE = { cpu: Number(process.env.DOOM_CPU || 2), memory: Number(process.env.DOOM_MEMORY || 4), disk: Number(process.env.DOOM_DISK || 8) };
+export const TOOLS = '/tmp/doom-tools';
 const APP_DIR = 'app';
 const LOG = '/tmp/app.log';
 const PID = '/tmp/doom-app.pid';
+
+/** The plain scripts Doom runs next to the app. */
+const agents = fileURLToPath(new URL('../agents', import.meta.url));
+export const toolFiles = readdirSync(agents).filter((f) => f.endsWith('.mjs')).map((f) => `${agents}/${f}`);
 
 export interface Target {
   sandbox: Sandbox;
@@ -35,7 +45,7 @@ export async function sh(sb: Sandbox, cmd: string, cwd?: string, timeoutSec = 18
 }
 
 async function create(labels: Record<string, string>, extra: Record<string, unknown> = {}) {
-  return client().create({ snapshot: SNAPSHOT, labels: { app: 'doom', ...labels }, autoStopInterval: 30, ...extra } as any, { timeout: 120 });
+  return client().create({ image: IMAGE, resources: SIZE, labels: { app: 'doom', ...labels }, autoStopInterval: 30, ...extra } as any, { timeout: 300 });
 }
 
 export const appDir = (s: Stack) => (s.dir ? `${APP_DIR}/${s.dir}` : APP_DIR);
@@ -60,12 +70,15 @@ export async function bootTarget(repo: string, o: BootOptions = {}): Promise<Tar
     const tree = await readTree(sb);
     const stack = detectStack(tree, { subdir: o.subdir });
     log(`stack: ${stack.framework} (${stack.pm}) in ${stack.dir || '.'} · start \`${stack.start}\` on :${stack.port}${stack.notes.length ? ` · ${stack.notes.join('; ')}` : ''}`);
-    const dir = appDir(stack);
+    const dir = appDir(stack), home = (await sh(sb, 'pwd')).trim();
+    stack.env = Object.fromEntries(Object.entries({ ...stack.env, DOOM_TOOLS: TOOLS }).map(([k, v]) => [k, v.replace('{{app}}', `${home}/${dir}`)]));
+    await sh(sb, `mkdir -p ${TOOLS}`);
+    for (const f of toolFiles) await sb.fs.uploadFile(readFileSync(f), `${TOOLS}/${basename(f)}`);
     for (const [what, cmd, secs] of [['install', stack.install, 600], ...stack.setup.map((c) => ['setup', c, 300]), ...(stack.build ? [['build', stack.build, 600]] : [])] as [string, string, number][]) {
       log(`${what}: ${cmd}`);
       // install gets no NODE_ENV=production, or npm skips the devDependencies the build needs
       try { await sh(sb, cmd, dir, secs, what === 'install' ? { ...(stack.config.env ?? {}) } : stack.env); }
-      catch (e: any) { throw new BootError(`${what} failed: \`${cmd}\`\n${String(e.message).slice(-600)}`); }
+      catch (e: any) { throw new BootError(`${what} failed: \`${cmd}\`\n${String(e.message).replace(/^`.*?` /s, '')}`); }
     }
     const t = await finish(sb, tree, stack, log);
     await startApp(t);

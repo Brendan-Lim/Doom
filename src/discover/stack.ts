@@ -113,7 +113,7 @@ export function detectStack(tree: Tree, opts: { subdir?: string; port?: number }
   const scripts: Record<string, string> = pkg.scripts ?? {};
   const d = deps(pkg);
   const notes: string[] = [];
-  const secrets: Record<string, string> = {};
+  const extra: Record<string, string> = {};   // values Doom makes up for its copy
   const framework = frameworkOf(pkg);
 
   if (framework === 'node' && FRONTEND_ONLY.some((x) => d[x]) && !cfg.start) {
@@ -138,9 +138,15 @@ export function detectStack(tree: Tree, opts: { subdir?: string; port?: number }
   const schema = [join(dir, 'prisma/schema.prisma'), 'prisma/schema.prisma'].find((f) => tree.contents[f] != null);
   if (!cfg.setup && schema && (d.prisma || d['@prisma/client'])) {
     const migrations = tree.files.some((f) => f.startsWith(join(dir!, 'prisma/migrations/')));
-    setup.push('npx prisma generate', migrations ? 'npx prisma migrate deploy' : 'npx prisma db push --skip-generate');
+    const sqlite = /provider\s*=\s*"sqlite"/.test(tree.contents[schema]);
+    if (sqlite && migrations) {
+      // SQLite needs no engine: Doom runs the migration files itself and gives the app its own database.
+      setup.push('npx prisma generate', `node "$DOOM_TOOLS/prisma-sqlite.mjs" ${dir && schema.startsWith(`${dir}/`) ? schema.slice(dir.length + 1) : schema}`);
+      extra.PRISMA_SCHEMA_ENGINE_BINARY = '/usr/bin/true';
+      if (!/url\s*=\s*"file:/.test(tree.contents[schema])) extra.DATABASE_URL = 'file:{{app}}/doom.db';
+    } else setup.push('npx prisma generate', migrations ? 'npx prisma migrate deploy' : 'npx prisma db push --skip-generate');
     if (pkg.prisma?.seed || tree.files.some((f) => /^prisma\.config\.[cm]?[jt]s$/.test(f.slice(dir ? dir.length + 1 : 0)) && /\bseed\s*:/.test(tree.contents[f] ?? ''))) setup.push('npx prisma db seed');
-    notes.push(`Prisma schema found: ${migrations ? 'migrate deploy' : 'db push'} before start`);
+    notes.push(`Prisma schema found: ${sqlite && migrations ? 'migrations applied' : migrations ? 'migrate deploy' : 'db push'} before start`);
   }
 
   // Other migration tools: run the repo's own script, or the tables are missing.
@@ -155,7 +161,7 @@ export function detectStack(tree: Tree, opts: { subdir?: string; port?: number }
     setup.unshift(`cp ${name} .env`);
     notes.push(`copied ${example} to .env`);
     const blank = [...(tree.contents[example] ?? '').matchAll(/^\s*([A-Z0-9_]*(?:SECRET|JWT|COOKIE|SESSION|ENCRYPTION|SALT)[A-Z0-9_]*)\s*=\s*(?:""|'')?\s*$/gm)].map((m) => m[1]);
-    for (const k of blank) secrets[k] = 'doom-throwaway-secret-0123456789abcdef';
+    for (const k of blank) extra[k] = 'doom-throwaway-secret-0123456789abcdef';
     if (blank.length) notes.push(`made up a value for ${blank.join(', ')}`);
   }
 
@@ -188,7 +194,7 @@ export function detectStack(tree: Tree, opts: { subdir?: string; port?: number }
   return {
     dir, pm, framework, install, setup, build, start, port,
     health: cfg.health ?? '/',
-    env: { ...(build ? { NODE_ENV: 'production' } : {}), ...secrets, ...(framework === 'svelte' ? { ORIGIN: `http://localhost:${port}` } : {}), ...(cfg.env ?? {}), PORT: String(port) },
+    env: { ...(build ? { NODE_ENV: 'production' } : {}), ...extra, ...(framework === 'svelte' ? { ORIGIN: `http://localhost:${port}` } : {}), ...(cfg.env ?? {}), PORT: String(port) },
     config: cfg, notes,
   };
 }

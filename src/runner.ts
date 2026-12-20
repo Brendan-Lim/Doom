@@ -3,7 +3,7 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync, closeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, basename } from 'node:path';
+import { join, basename, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as D from './sponsors/daytona.js';
 import { TREE } from './agents/tree.js';
@@ -34,18 +34,17 @@ export function daytonaRunner(): Runner {
     async boot(repo, o) {
       t = await D.bootTarget(repo, o);
       Object.assign(r, { stack: t.stack, tree: t.tree, commit: t.commit, egress: t.egress });
-      for (const f of [CROWD, DATA]) await D.upload(t, `/tmp/doom-${basename(f)}`, readFileSync(f, 'utf8'));
-      await D.stopApp(t); await D.exec(t, 'node /tmp/doom-data.mjs save /tmp/doom-snap'); await D.restart(t);
+      await D.stopApp(t); await D.exec(t, 'node /tmp/doom-tools/data.mjs save /tmp/doom-snap'); await D.restart(t);
     },
     async crowd(input) {
       await D.upload(t, '/tmp/doom-in.json', JSON.stringify({ url: `http://localhost:${t.stack.port}`, ...input }));
-      await D.sh(t.sandbox, 'node /tmp/doom-crowd.mjs /tmp/doom-in.json /tmp/doom-out.json', undefined, 120);
+      await D.sh(t.sandbox, 'node /tmp/doom-tools/crowd.mjs /tmp/doom-in.json /tmp/doom-out.json', undefined, 120);
       return JSON.parse(await D.download(t, '/tmp/doom-out.json'));
     },
-    async reset() { await D.stopApp(t); await D.exec(t, 'node /tmp/doom-data.mjs restore /tmp/doom-snap'); await D.restart(t); },
+    async reset() { await D.stopApp(t); await D.exec(t, 'node /tmp/doom-tools/data.mjs restore /tmp/doom-snap'); await D.restart(t); },
     async databases() {
       const dir = mkdtempSync(join(tmpdir(), 'doom-db-'));
-      await D.exec(t, 'node /tmp/doom-data.mjs dbs /tmp/doom-out && tar -cf /tmp/doom-out.tar -C /tmp/doom-out .');
+      await D.exec(t, 'node /tmp/doom-tools/data.mjs dbs /tmp/doom-out && tar -cf /tmp/doom-out.tar -C /tmp/doom-out .');
       writeFileSync(join(dir, 'out.tar'), await D.downloadRaw(t, '/tmp/doom-out.tar'));
       spawnSync('tar', ['-xf', 'out.tar'], { cwd: dir });
       return listDbs(dir);
@@ -53,7 +52,7 @@ export function daytonaRunner(): Runner {
     async deploy(files) {
       await D.stopApp(t);
       for (const [rel, c] of Object.entries(files)) await D.writeFile(t, rel, c);
-      await D.exec(t, `node /tmp/doom-data.mjs keep /tmp/doom-snap ${inApp(r, Object.keys(files))}`);
+      await D.exec(t, `node /tmp/doom-tools/data.mjs keep /tmp/doom-snap ${inApp(r, Object.keys(files))}`);
       if (t.stack.build) { try { await D.sh(t.sandbox, t.stack.build, D.appDir(t.stack), 600, t.stack.env); } catch (e: any) { throw new Error(`build failed: ${String(e.message).slice(-900)}`); } }
       await D.restart(t);
     },
@@ -111,6 +110,7 @@ export function localRunner(): Runner {
       r.tree = JSON.parse(readFileSync(join(work, 'tree.json'), 'utf8'));
       r.stack = detectStack(r.tree, { subdir: o?.subdir, port: Number(process.env.TARGET_PORT || 3999) });
       o?.log?.(`stack: ${r.stack.framework} (${r.stack.pm}) in ${r.stack.dir || '.'} · start \`${r.stack.start}\` on :${r.stack.port}`);
+      r.stack.env = Object.fromEntries(Object.entries({ ...r.stack.env, DOOM_TOOLS: dirname(CROWD) }).map(([k, v]) => [k, v.replace('{{app}}', appDir())]));
       if (!existsSync(join(appDir(), 'node_modules'))) {
         o?.log?.(`install: ${r.stack.install}`);
         try { sh(r.stack.install, r.stack.config.env ?? {}); } catch (e: any) { throw new BootError(`install failed: ${e.message}`); }
