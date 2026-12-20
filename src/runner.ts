@@ -69,20 +69,23 @@ const listDbs = (dir: string) => readdirSync(dir).filter((f) => f.endsWith('.db'
  * Local runner: the app runs from a copy of the folder, so Doom never writes to your files or your
  * dev database. Only for code you own: remote repos are refused before this point.
  */
+/** The app under test never sees Doom's own keys. */
+const cleanEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(DAYTONA|QWEN|DASHSCOPE|NOSANA|GH_|GITHUB_TOKEN|DOOM_)/.test(k)));
+
 export function localRunner(): Runner {
   let work = '', root = '';
   let proc: ChildProcess | undefined;
   const logFile = () => join(work, 'app.log');
   const appDir = () => (r.stack.dir ? join(root, r.stack.dir) : root);
   const sh = (cmd: string, env: Record<string, string> = {}, cwd = appDir()) => {
-    const p = spawnSync('sh', ['-c', cmd], { cwd, env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 64 << 20 });
+    const p = spawnSync('sh', ['-c', cmd], { cwd, env: { ...cleanEnv(), ...env }, encoding: 'utf8', maxBuffer: 64 << 20 });
     if (p.status !== 0) throw new Error(`\`${cmd}\` failed (${p.status}): ${(p.stdout + p.stderr).slice(-900)}`);
     return p.stdout;
   };
   const url = () => `http://localhost:${r.stack.port}`;
   const start = async () => {
     const fd = openSync(logFile(), 'w');
-    proc = spawn('sh', ['-c', `exec ${r.stack.start}`], { cwd: appDir(), env: { ...process.env, ...r.stack.env }, stdio: ['ignore', fd, fd], detached: true });
+    proc = spawn('sh', ['-c', `exec ${r.stack.start}`], { cwd: appDir(), env: { ...cleanEnv(), ...r.stack.env }, stdio: ['ignore', fd, fd], detached: true });
     closeSync(fd);
     const end = Date.now() + Number(process.env.BOOT_TIMEOUT_MS || 60_000);
     while (Date.now() < end) {

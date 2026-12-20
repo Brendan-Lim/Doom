@@ -10,7 +10,7 @@
 #       runs-on: ubuntu-latest
 #       steps:
 #         - uses: actions/checkout@v4
-#         - uses: Brendan-Lim/Doom@v1
+#         - uses: Brendan-Lim/Doom@main
 #           with:
 #             subdir: apps/api      # optional: the app folder in a monorepo
 name: Doom
