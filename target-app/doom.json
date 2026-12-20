@@ -1,0 +1,4 @@
+{
+  "health": "/health",
+  "env": { "DB_PATH": "doom-target.sqlite" }
+}
