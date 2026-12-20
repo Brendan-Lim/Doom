@@ -43,6 +43,20 @@
   .log b{color:var(--text);font-weight:600}
   pre.diff{font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap;max-height:260px;overflow:auto;margin:0}
   .err{background:color-mix(in srgb,var(--red) 15%,transparent);border:1px solid var(--red);padding:12px 16px;margin:16px 28px 0;border-radius:10px;display:none}
+  .app{margin:12px 28px 0;color:var(--steel);font:12px/1.5 ui-monospace,monospace}
+  .app b{color:var(--text)} .app .egress-blocked,.app .egress-restricted{color:var(--green)} .app .egress-open{color:var(--amber)}
+  .routes{display:grid;gap:7px}
+  .route{border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+  .route.hit{border-color:var(--brand2)}
+  .route .r-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .route .m{font:600 11px ui-monospace,monospace;color:var(--text)}
+  .route .path{font:12px ui-monospace,monospace;color:var(--text)}
+  .probe{font:600 10px ui-monospace,monospace;text-transform:uppercase;padding:2px 6px;border-radius:999px;border:1px solid var(--line);color:var(--steel)}
+  .probe.race{color:var(--red);border-color:color-mix(in srgb,var(--red) 40%,transparent)}
+  .probe.enum{color:var(--amber);border-color:color-mix(in srgb,var(--amber) 40%,transparent)}
+  .probe.lost-write{color:var(--brand2);border-color:color-mix(in srgb,var(--brand2) 40%,transparent)}
+  .route .why{color:var(--steel);font-size:12px;margin-top:4px}
+  .route .tag{margin-left:auto;color:var(--brand2);font:600 11px ui-monospace,monospace}
   @media (prefers-reduced-motion:reduce){.card{transition:none}}
 </style>
 </head>
@@ -55,9 +69,11 @@
   <div class="meta"><div id="repo"></div><div id="round"></div></div>
 </header>
 <div id="error" class="err"></div>
+<div id="app" class="app"></div>
 <main>
   <div style="display:grid;gap:20px;align-content:start">
     <section><h2>Verdicts</h2><div id="verdicts" class="verdicts"></div></section>
+    <section id="routesbox" hidden><h2>Discovered routes</h2><div id="routes" class="routes"></div></section>
     <section><h2>Findings board</h2><ul id="findings"></ul></section>
     <section id="patchbox" hidden><h2>Patch</h2><div id="patchmeta" class="sub"></div><pre id="diff" class="diff"></pre></section>
   </div>
@@ -78,6 +94,21 @@ function render(b) {
   $('status').textContent = b.status; $('repo').textContent = b.repo || '';
   $('round').textContent = `round ${b.round} · ${b.runId}`;
   $('error').style.display = b.error ? 'block' : 'none'; $('error').textContent = b.error || '';
+  const app = b.app;
+  if (app) {
+    const eg = { blocked: 'network blocked', restricted: 'network restricted', open: 'network open' }[app.egress] || app.egress;
+    $('app').innerHTML = `<b>${esc(app.framework)}</b> · ${esc(app.pm)} · <b>${esc(app.start)}</b> on :${app.port}`
+      + (app.commit ? ` · commit ${esc(app.commit.slice(0, 7))}` : '') + (app.ref ? ` · ${esc(app.ref)}` : '')
+      + ` · <span class="egress-${app.egress}">${eg}</span>`
+      + (app.notes?.length ? ` · ${esc(app.notes.join('; '))}` : '');
+  } else $('app').innerHTML = '';
+  const routes = app?.routes || [];
+  $('routesbox').hidden = !routes.length;
+  $('routes').innerHTML = routes.map((r) => `<div class="route ${r.targetedBy ? 'hit' : ''}"><div class="r-top">
+    <span class="m">${esc(r.method)}</span><span class="path">${esc(r.path)}</span>
+    ${r.probes.map((p) => `<span class="probe ${p}">${esc(p)}</span>`).join('')}
+    ${r.targetedBy ? `<span class="tag">tested → ${esc(r.targetedBy)}</span>` : ''}</div>
+    <div class="why">${esc((r.reasons || []).join(' · '))}${r.handlerFile ? ` · ${esc(r.handlerFile)}:${r.handlerLine}` : ''}</div></div>`).join('');
   const latest = {};
   for (const a of b.attacks) if (!latest[a.id] || latest[a.id].round <= a.round) latest[a.id] = a;
   const first = {};
