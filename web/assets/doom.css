@@ -1,9 +1,8 @@
-/* Shared preview styles · Doom web runner r1 · PROPOSED, NOT APPROVED. Values come from tokens.css. */
+/* Shared parts: nav, buttons, chips, the crowd grid. Values come from tokens.css. */
 html { background: var(--canvas); }
 body { background: var(--canvas); color: var(--ink); font-size: var(--t-body); }
 a { color: inherit; }
 :where(a, button, input, [tabindex]):focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
-.study { background: #000; color: var(--ink-3); border-bottom: 1px solid var(--hairline); }
 .wrap { max-width: 1280px; margin: 0 auto; padding: 0 32px; }
 
 /* Nav (Redcircuit: mono links, sharp CTA) */
@@ -35,7 +34,7 @@ a { color: inherit; }
 .chip.replay { color: var(--replay); background: var(--replay-tint); border-color: var(--replay-edge); }
 .chip.replay i { border-radius: 1px; width: 0; height: 0; background: none; border-left: 6px solid currentColor; border-top: 4px solid transparent; border-bottom: 4px solid transparent; }
 
-/* Unit grid: one cell per request (9 sandboxes × 6) */
+/* Crowd grid: one cell per person */
 .units { display: grid; grid-template-columns: repeat(9, 1fr); gap: 3px; }
 .units b { aspect-ratio: 1; border-radius: 1.5px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--hairline); transition: background var(--d-micro); }
 .units b.red { background: var(--bad); box-shadow: none; }
@@ -48,13 +47,6 @@ a { color: inherit; }
 .sec { padding: 120px 0; border-top: 1px solid var(--hairline); }
 .sec h2 { font: 700 var(--t-display)/1.02 var(--font-display); letter-spacing: -.03em; max-width: 20ch; }
 .sec .lede { color: var(--ink-2); font-size: 18px; max-width: 58ch; margin: 18px 0 0; }
-
-/* Entrance (Redcircuit §6 choreography, shortened). Armed only when motion is allowed. */
-html.intro .rise { opacity: 0; transform: translateY(14px); }
-html.intro .ln > span { transform: translateY(120%); }
-html.intro .wipe { clip-path: inset(0 100% 0 0); }
-.ln { display: block; overflow: hidden; padding-bottom: .08em; margin-bottom: -.08em; }
-.ln > span { display: inline-block; }
 
 @media (max-width: 760px) {
   .wrap { padding: 0 18px; }

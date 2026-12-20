@@ -1,5 +1,4 @@
-/* Base preview styles · PROPOSED, NOT APPROVED. Structural only: no visual style decisions live here.
-   Visual decisions belong in tokens.css (from references) and per-page styles (from each surface's reference). */
+/* Structure shared by every page. Colours and type live in tokens.css, components in doom.css. */
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; background: var(--canvas); color: var(--ink); font: 400 var(--t-body)/1.5 var(--font-ui); -webkit-font-smoothing: antialiased; }
 h1, h2, h3 { font-family: var(--font-display); font-weight: var(--display-weight); margin: 0; }
@@ -7,13 +6,4 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: var(--display-weight
 .sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .mono { font-family: var(--font-mono); }
 :where(a, button, [tabindex]):focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
-/* study banner: every preview says it is a proposal and what is real */
-.study { position: relative; z-index: 50; display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 6px 16px; background: #111; color: #f3f3f3; font: 500 11px/1.3 var(--font-mono); letter-spacing: .04em; }
-.study a { color: inherit; }
-/* state chip skeleton: glyph + word + colour (style it from the reference) */
-.st { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.st--bad { background: var(--bad-tint); color: var(--bad); } .st--warn { background: var(--warn-tint); color: var(--warn); }
-.st--ok { background: var(--ok-tint); color: var(--ok); } .st--unknown { background: var(--unknown-tint); color: var(--unknown); }
-/* label for illustrative motion: "Illustration · synthetic · not live" */
-.tag-illus { font: 500 11px/1 var(--font-mono); color: var(--ink-3); background: rgba(255,255,255,.85); padding: 6px 10px; border-radius: 6px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0ms !important; transition-duration: 0ms !important; } }
