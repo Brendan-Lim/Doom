@@ -19,7 +19,19 @@ You test your app with one user: yourself. Some bugs only exist when many people
 
 Every number comes from a recorded run in a Daytona sandbox. Replay them on the site, or read the `board.json` behind each one.
 
-<!-- results -->
+| App | Promise | 54 at once | After the fix |
+|---|---|---|---|
+| [DumbBudget](https://github.com/DumbWareio/DumbBudget), an expense tracker | Every saved entry survives | 54 told "saved", 53 lost | all 54 kept |
+| | Edits to different rows stick | 54 told "saved", 52 lost | all 54 kept |
+| [Kutt](https://github.com/thedevs-network/kutt), a URL shortener | Only one first admin | 54 admins, 1 allowed | 1 |
+| | One domain, one owner · Every click counted · One short address, one owner | held | |
+| Doom's own test shop, bugs planted | One voucher, one redemption | 54 redemptions, 1 allowed | 1 |
+| | Every saved note survives | 54 told "saved", 53 lost | all 54 kept |
+| | Profiles stay private | 25 records read without logging in | 0 |
+
+Records: [DumbBudget](web/runs/dumbbudget/board.json), [Kutt](web/runs/kutt/board.json), [test shop](web/runs/test-shop/board.json). The fixes ran only in Doom's sandbox; they are not merged in those projects.
+
+"Held" is not a guarantee. In an earlier Kutt run, one crowd out of three did create 54 copies of the same short address. That is one break, not two, so Doom reported it as not proven.
 
 ## What counts as a bug
 
@@ -37,7 +49,7 @@ A fix counts only if the app still works one person at a time and the same crowd
 |---|---|---|
 | 1. Boot | Clone, detect the stack, install, create the tables, start. One private Daytona sandbox per run. | [stack.ts](src/discover/stack.ts), [daytona.ts](src/sponsors/daytona.ts) |
 | 2. Learn the app | Find the routes and their handlers. Qwen flash says what the app is for and which files matter. | [routes.ts](src/discover/routes.ts), [read.ts](src/engine/read.ts) |
-| 3. Write the break list | Qwen max names up to five promises. For each one it fills in a recipe: how to set up, what to send, what to count. | [promises.ts](src/engine/promises.ts) |
+| 3. Write the break list | Qwen max names up to five promises, then fills in a recipe for each: how to set up, what to send, what to count. | [promises.ts](src/engine/promises.ts) |
 | 4. Send the crowd | 54 requests wait, each held at its last byte, and leave together. Doom then counts what happened in the app's own data. | [crowd.mjs](src/agents/crowd.mjs), [judge.ts](src/engine/judge.ts) |
 | 5. Fix and prove | Qwen max writes a small patch. Doom applies it, restarts the app and sends the same crowd again. | [patch.ts](src/engine/patch.ts), [run.ts](src/engine/run.ts) |
 
