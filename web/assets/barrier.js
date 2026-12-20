@@ -1,10 +1,8 @@
-/* Barrier · original code, round 1 · PROPOSED, NOT APPROVED.
-   Shows Doom's real race test (src/agents/scripts.ts RACE): 9 attacker sandboxes × 6 requests wait at one
-   START_AT line, are released at the same instant and run on circuit traces into one endpoint of the app.
-   Round "red": every request gets through (the recorded run: 54 of 54). Round "green": one gets through,
-   the other 53 are turned back (recorded: 1 of 54).
-   Visual voice (thin glitchy red circuit lines on black, mono labels) adapted from Redcircuit,
-   https://motionsites.ai/design/cyber-layer (MotionSites, free prompt, class P). No code or video reused.
+/* Barrier · original code. Shows one real crowd test: everybody waits at one line (every request is held at its
+   last byte), is released in the same instant and runs at one endpoint of the app. What happens to each request comes
+   from the run's own record: "ok" got through and should, "red" got through and should not, "lost" was accepted but its
+   data is gone, "rejected" was turned away. Thin glitchy circuit lines adapted from Redcircuit,
+   https://motionsites.ai/design/cyber-layer (MotionSites, free prompt). No code or video reused.
    Motion is finite: the loop only runs while requests are moving. Reduced motion → end state at once. */
 (function () {
   const C = () => {
@@ -16,7 +14,7 @@
 
   class Barrier {
     constructor(canvas, o = {}) {
-      this.cv = canvas; this.ctx = canvas.getContext("2d"); this.o = Object.assign({ lanes: 9, per: 6, endpoint: "POST /api/vouchers/redeem", onHit: () => {}, compact: false }, o);
+      this.cv = canvas; this.ctx = canvas.getContext("2d"); this.o = Object.assign({ lanes: 9, per: 6, endpoint: "", word: "got in", onHit: () => {} }, o);
       this.paused = false; this.clock = 0; this.last = 0; this.raf = 0; this.flash = 0; this.glitch = 0; this.label = ""; this.mode = null;
       this.col = C(); this.reset();
       new ResizeObserver(() => { this.layout(); this.draw(); }).observe(canvas);
@@ -43,7 +41,7 @@
     at(p, d) { d = Math.max(0, Math.min(p.L, d)); let k = 0; while (k < p.seg.length - 1 && d > p.seg[k]) { d -= p.seg[k]; k++; } const a = p.pts[k], b = p.pts[k + 1], t = p.seg[k] ? d / p.seg[k] : 0; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; }
     reset() {
       cancelAnimationFrame(this.raf); this.raf = 0; this.mode = null; this.label = ""; this.flash = 0; this.glitch = 0; this.hits = 0; this.arrivals = 0; this.winner = -1;
-      this.packets = []; for (let i = 0; i < this.o.lanes; i++) for (let j = 0; j < this.o.per; j++) this.packets.push({ lane: i, j, d: 0, s: "queued", a: 1, heat: 0 });
+      this.kinds = []; this.packets = []; for (let i = 0; i < this.o.lanes; i++) for (let j = 0; j < this.o.per; j++) this.packets.push({ lane: i, j, d: 0, s: "queued", a: 1, heat: 0 });
       this.heat = new Array(this.o.lanes).fill(0); this.heatCol = new Array(this.o.lanes).fill(null);
       if (this.W) { this.place(); this.draw(); }
     }
@@ -56,26 +54,28 @@
       if (reduced()) return; const steps = 3; for (let k = steps; k > 0; k--) { this.label = `T−${k}`; this.draw(); await this.wait(ms / steps); } this.label = "fire"; this.draw();
     }
     wait(ms) { return new Promise((res) => { const go = () => { if (this.paused) return setTimeout(go, 60); const t0 = performance.now(); const tick = () => { if (this.paused) return setTimeout(go, 60); performance.now() - t0 >= ms ? res() : setTimeout(tick, 30); }; tick(); }; go(); }); }
-    /** Release all requests at once. mode "red": all get through; "green": first one through, the rest turned back. */
-    release(mode) {
+    /** Change the test on show (endpoint, note, word). */
+    set(o) { Object.assign(this.o, o); this.reset(); }
+    /** Release all requests at once. kinds: one outcome per request, in order of arrival. */
+    release(kinds) {
       if (!this.W) this.layout();
-      this.mode = mode; this.label = "fired"; this.hits = 0; this.arrivals = 0; this.winner = -1; this.packets.forEach((p) => { p.s = "flying"; p.a = 1; p.bounce = 0; });
-      if (reduced()) { this.finish(mode, true); return Promise.resolve(); }
+      this.kinds = kinds; this.mode = "fired"; this.label = "released"; this.hits = 0; this.arrivals = 0; this.winner = -1; this.packets.forEach((p) => { p.s = "flying"; p.a = 1; p.bounce = 0; });
+      if (reduced()) { this.finish(kinds); return Promise.resolve(); }
       return new Promise((res) => { this.done = res; this.kick(); });
     }
     /** Draw the end state of a round without animating (skip, reduced motion, deep link). */
-    finish(mode, notify) {
+    finish(kinds) {
       if (!this.W) this.layout(); if (!this.W) return; this.hits = 0; this.arrivals = 0; this.winner = -1; this.packets.forEach((p) => { p.s = "flying"; p.a = 1; });
-      this.mode = mode; const order = this.packets.slice().sort((a, b) => (this.paths[a.lane].L - a.d) - (this.paths[b.lane].L - b.d));
-      order.forEach((p) => { p.d = this.paths[p.lane].L; this.arrive(p, notify); }); this.packets.forEach((p) => { if (p.s === "rejected") { p.bounce = 0; p.d = this.paths[p.lane].L - 30; p.a = 0.25; } }); this.label = ""; this.flash = 0; this.glitch = 0; this.mode = null; this.draw();
+      this.kinds = kinds; this.mode = "fired"; const order = this.packets.slice().sort((a, b) => (this.paths[a.lane].L - a.d) - (this.paths[b.lane].L - b.d));
+      order.forEach((p) => { p.d = this.paths[p.lane].L; this.arrive(p); }); this.packets.forEach((p) => { if (p.s === "rejected") { p.bounce = 0; p.d = this.paths[p.lane].L - 30; p.a = 0.25; } }); this.label = ""; this.flash = 0; this.glitch = 0; this.mode = null; this.draw();
     }
-    arrive(p, notify) {
-      const idx = this.arrivals++;
-      if (this.mode === "red" || (this.mode === "green" && this.winner < 0)) {
-        p.s = this.mode === "red" ? "hit" : "ok"; if (this.mode === "green") this.winner = idx; this.hits++;
-        this.heat[p.lane] = 1; this.heatCol[p.lane] = this.mode === "red" ? this.col.bad : this.col.ok; this.flash = 1; if (this.mode === "red") this.glitch = 1;
-      } else { p.s = "rejected"; p.bounce = 1; if (this.heatCol[p.lane] !== this.col.ok) { this.heatCol[p.lane] = this.col.unk; this.heat[p.lane] = Math.max(this.heat[p.lane], 0.5); } }
-      if (notify !== false) this.o.onHit({ index: idx, kind: p.s === "hit" ? "red" : p.s, total: this.hits });
+    arrive(p) {
+      const idx = this.arrivals++, kind = this.kinds[idx] || "rejected", c = this.col;
+      if (kind !== "rejected") {
+        p.s = "hit"; p.kind = kind; this.hits++; const bad = kind !== "ok";
+        this.heat[p.lane] = 1; if (this.heatCol[p.lane] !== c.bad) this.heatCol[p.lane] = bad ? c.bad : c.ok; this.flash = 1; if (bad) this.glitch = 1;
+      } else { p.s = "rejected"; p.bounce = 1; if (this.heatCol[p.lane] !== c.ok && this.heatCol[p.lane] !== c.bad) { this.heatCol[p.lane] = c.unk; this.heat[p.lane] = Math.max(this.heat[p.lane], 0.5); } }
+      this.o.onHit({ index: idx, kind, total: this.hits });
     }
     tick(now) {
       this.raf = 0; const dt = Math.min(48, now - this.last); this.last = now; if (this.paused) return;
@@ -97,15 +97,15 @@
       this.paths.forEach((p, i) => {
         g.lineWidth = 1; g.strokeStyle = c.trace; g.beginPath(); p.pts.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
         if (this.heat[i] > 0 && this.heatCol[i]) { g.save(); g.globalAlpha = this.heatCol[i] === c.unk ? 0.3 : this.heatCol[i] === c.ok ? 0.9 : 0.5; g.strokeStyle = this.heatCol[i]; g.lineWidth = 1.2; g.beginPath(); p.pts.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); g.restore(); }
-        // attacker sandbox node
+        // six people per lane
         g.fillStyle = c.surface; g.strokeStyle = c.line; g.lineWidth = 1; g.fillRect(4, p.y - 8, this.x0 - 12, 16); g.strokeRect(4.5, p.y - 7.5, this.x0 - 13, 15);
-        g.fillStyle = c.ink3; g.font = mono(this.W < 520 ? 8.5 : 9.5); g.textBaseline = "middle"; g.fillText((this.W < 520 ? "" : "sbx ") + (i + 1), 9, p.y + 0.5);
+        g.fillStyle = c.ink3; g.font = mono(this.W < 520 ? 8.5 : 9.5); g.textBaseline = "middle"; g.fillText(`${i * this.o.per + 1}–${(i + 1) * this.o.per}`, 8, p.y + 0.5);
         // pin stub
         g.fillStyle = c.line; g.fillRect(this.tx - 4, p.py - 1, 4, 2);
       });
-      // START_AT gate
+      // the line everybody waits at
       g.save(); g.setLineDash([3, 4]); g.strokeStyle = this.label ? c.ink2 : c.line; g.lineWidth = 1; g.beginPath(); g.moveTo(this.gateX, 18); g.lineTo(this.gateX, H - 8); g.stroke(); g.restore();
-      g.fillStyle = this.label ? c.ink : c.ink3; g.font = mono(10, 600); g.textBaseline = "alphabetic"; g.fillText("START_AT" + (this.label ? "  " + this.label : ""), this.gateX + 6, 14);
+      g.fillStyle = this.label ? c.ink : c.ink3; g.font = mono(10, 600); g.textBaseline = "alphabetic"; g.fillText(this.label || "held at the last byte", this.gateX + 6, 14);
       // target
       const f = this.flash, tc = this.lastTone();
       g.fillStyle = f > 0 && tc ? mix(c.surface, tc === c.bad ? c.badTint : c.okTint, Math.min(1, f * 1.4)) : c.surface; g.fillRect(this.tx, this.ty, this.tw, this.th);
@@ -114,20 +114,20 @@
       g.textBaseline = "alphabetic"; g.fillStyle = c.ink; g.font = `600 ${this.W < 520 ? 12 : 14}px ${c.ui}`; g.fillText("your app", this.tx + 10, this.ty + 22);
       g.fillStyle = c.ink3; g.font = mono(this.W < 520 ? 8.5 : 9.5); g.fillText("sandbox copy", this.tx + 10, this.ty + 37);
       if (this.o.note && this.W >= 520) { g.fillStyle = c.ink2; g.font = mono(this.W < 520 ? 8.5 : 9.5); this.o.note.split("\n").forEach((ln, k, arr) => g.fillText(ln, this.tx + 10, this.ty + this.th - 12 - (arr.length - 1 - k) * 14)); }
-      if (this.hits) { const st = this.endTone() === c.ok ? "1 claim" : this.hits + " claims"; g.fillStyle = this.endTone(); g.font = `700 ${this.W < 520 ? 12 : 14}px ${c.mono}`; g.fillText(st, this.tx + 10, this.ty + 62); }
+      if (this.hits) { const st = `${this.hits} ${this.o.word}`; g.fillStyle = this.endTone(); g.font = `700 ${this.W < 520 ? 12 : 14}px ${c.mono}`; g.fillText(st, this.tx + 10, this.ty + 62); }
       // endpoint label
       g.fillStyle = c.ink2; g.font = mono(this.W < 520 ? 8.5 : 10, 500); const ep = this.o.endpoint; const tw = g.measureText(ep).width; g.fillText(ep, Math.max(this.gateX + 6, this.tx + this.tw - tw), this.ty - 10);
       // requests
       for (const p of this.packets) {
         const path = this.paths[p.lane], [x, y] = this.at(path, p.d);
-        const col = p.s === "hit" ? c.bad : p.s === "ok" ? c.ok : p.s === "rejected" ? c.unk : this.mode === "red" || this.mode === "green" ? c.ink : c.ink2;
+        const col = p.s === "rejected" ? c.unk : this.mode ? c.ink : c.ink2;
         if (p.s === "flying") { const [tx2, ty2] = this.at(path, p.d - 26); const gr = g.createLinearGradient(tx2, ty2, x, y); gr.addColorStop(0, "rgba(0,0,0,0)"); gr.addColorStop(1, col); g.strokeStyle = gr; g.lineWidth = 1.6; g.beginPath(); g.moveTo(tx2, ty2); g.lineTo(x, y); g.stroke(); }
-        if (p.s === "hit" || p.s === "ok") continue; // absorbed into the app; the count shows them
+        if (p.s === "hit") continue; // absorbed into the app; the count shows them
         g.save(); g.globalAlpha = p.a; g.fillStyle = col; if (p.s === "flying") { g.shadowColor = col; g.shadowBlur = 8; } g.fillRect(x - 3, y - 1.5, 6, 3); g.restore();
       }
     }
-    lastTone() { return this.mode === "red" ? this.col.bad : this.mode === "green" ? this.col.ok : this.endTone(); }
-    endTone() { return this.hits === 0 ? null : this.packets.some((p) => p.s === "ok") ? this.col.ok : this.packets.some((p) => p.s === "hit") ? this.col.bad : null; }
+    lastTone() { return this.endTone(); }
+    endTone() { if (!this.hits) return null; return this.packets.some((p) => p.s === "hit" && p.kind !== "ok") ? this.col.bad : this.col.ok; }
   }
   function mix(a, b, t) { const h = (s) => s.replace("#", "").match(/../g).map((x) => parseInt(x, 16)); const A = h(a), B = h(b); return "rgb(" + A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(",") + ")"; }
   window.Barrier = Barrier;
