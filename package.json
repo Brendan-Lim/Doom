@@ -10,7 +10,8 @@
     "local": "LOCAL=1 tsx src/orchestrator.ts",
     "board": "tsx src/serve-board.ts",
     "test": "node --import tsx --test test/*.test.ts",
-    "typecheck": "tsc"
+    "typecheck": "tsc",
+    "report": "tsx src/report.ts"
   },
   "engines": {
     "node": ">=22.15"
