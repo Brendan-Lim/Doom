@@ -1,141 +1,153 @@
-// The shared findings board. The orchestrator is the ONLY writer; agents return
-// results to it. The dashboard polls GET /board (or reads runs/<run_id>/board.json).
+// The run's board: the single record of what Doom did. The orchestrator is the ONLY writer.
+// The site, the proof report and the pull request are all rendered from this file, live
+// (runs/<run_id>/board.json grows during the run) or replayed later from the same JSON.
 import { mkdirSync, writeFileSync } from 'node:fs';
 
-export type AgentName = 'orchestrator' | 'scout' | 'race' | 'enum' | 'judge' | 'planner' | 'patch';
-export type AttackId = 'race-voucher' | 'lost-writes' | 'enum-idor';
-export type Verdict = 'pending' | 'running' | 'red' | 'green' | 'error';
-export type Severity = 'low' | 'medium' | 'high' | 'critical';
-export type FindingKind =
-  | 'exposed_secret' | 'voucher_code' | 'id_pattern' | 'admin_route' | 'client_trust_header'
-  | 'pii_leak' | 'race_condition' | 'lost_write' | 'broken_access';
+export type AgentName = 'orchestrator' | 'reader' | 'crowd' | 'judge' | 'patch';
 
-export interface Finding {
-  id: string;                 // f1, f2, ...
-  round: number;
-  agent: AgentName;
-  sandboxId?: string;
-  kind: FindingKind;
-  title: string;
-  severity: Severity;
-  evidence: Record<string, unknown>; // judge findings: counts + field names only, never raw PII
-  consumes: string[];         // ids of findings this one used: draws the chain on the dashboard
-  createdAt: string;
+/** The attack methods are fixed code (src/agents/crowd.mjs). The model picks one per promise; it never writes one. */
+export type AttackMethod =
+  | 'limit'      // everyone takes the same limited thing at once: at most `max` may win
+  | 'keep-all'   // everyone writes something different at once: every accepted write must survive
+  | 'private';   // a stranger asks for records without logging in: none may come back
+
+/** One HTTP request. Strings may hold {{i}} (user number, from 1), {{run}} (unique per try) and saved values. */
+export interface Step {
+  method: string;
+  path: string;
+  headers?: Record<string, string>;
+  body?: unknown;
+  form?: boolean;                    // send the body as a form instead of JSON
+  save?: Record<string, string>;     // name → JSON path in the reply ("data.id"), "header.location" or "regex:..."
+}
+
+/** What counts as "the app said yes". Default: any 2xx. */
+export interface Success { status?: number[]; includes?: string; excludes?: string }
+
+/** How Doom counts what really happened, after the crowd. Read before and after; the difference is the result. */
+export type Check =
+  | { by: 'sql'; query: string }                      // one number from the app's own SQLite file
+  | { by: 'http'; request: Step; count: string }      // JSON path to a number or a list in the app's reply
+  | { by: 'responses'; fields?: string[] };           // count the app's yeses (private: replies that hold these fields)
+
+export interface Recipe {
+  setup: Step[];        // once, before the crowd (create the event, the poll, the product)
+  perUser: Step[];      // once per person (register, log in). Cookies are kept per person.
+  fire: Step;           // the request everybody sends
+  success?: Success;
+  check: Check;
+  max: number;          // limit: how many may win · private: 0 · keep-all: not used
+}
+
+export type PromiseStatus =
+  | 'listed' | 'testing'
+  | 'held'              // the crowd could not break it
+  | 'broken'            // fine one at a time, broke with a crowd, broke again on another try
+  | 'fixed'             // was broken, holds after the patch
+  | 'unproven'          // broke once but not twice: reported, never counted
+  | 'not-crowd'         // fails even one at a time: not a crowd bug, so not counted
+  | 'untested';         // Doom could not get a fair test to run; `note` says why
+
+export interface Try {
+  t: string; endT: string;
+  stage: 'before' | 'after' | 'final';   // unpatched app · right after this promise's patch · last look, every patch in
+  attempt?: number;                      // which patch attempt it followed
+  mode: 'one-by-one' | 'crowd';
+  sent: number; accepted: number;
+  observed: number | null; allowed: number | null;
+  held: boolean | null;                  // null: not a fair test (see note)
+  outcomes: string;                      // one letter per request: y accepted · n refused · l rate limited · e error
+  spreadMs?: number;                     // time between the first and the last request leaving
+  note?: string;
 }
 
 export interface PatchInfo {
-  file: string;               // e.g. target-app/src/handlers.js
-  diff: string;               // unified diff shown on screen
-  source: 'qwen' | 'ast-grep' | 'reference';
-  attempt: number;            // 1..3
-  status: 'pending' | 'applied' | 'failed';
-}
-
-export interface Attack {
-  id: AttackId;
-  incident: 'starbucks-2015' | 'concurrent-save' | 'optus-2022';
-  round: number;
-  verdict: Verdict;
-  expected: number;           // e.g. 1 redemption
-  observed: number | null;    // e.g. 54 redemptions
-  sent?: number;              // requests fired across all sandboxes
-  sandboxes?: number;
-  findingIds: string[];
-  patch: PatchInfo | null;
-}
-
-export interface Decision {   // planner output, shown live
+  files: string[];
+  diff: string;               // unified diff, paths from the repo root
+  why: string;                // the model's one-line explanation
+  source: 'qwen';
+  attempt: number;
+  status: 'applied' | 'failed';
   t: string;
-  round: number;
-  tool: PlannerTool;
-  reason: string;             // must cite file:line, e.g. "redeem reads then writes (src/handlers.js:12)"
+  error?: string;
 }
 
-export interface SandboxInfo {
-  id: string;
-  role: 'target' | 'scout' | 'attacker';
-  state: 'creating' | 'ready' | 'firing' | 'done' | 'error' | 'deleted';
-  previewUrl?: string;
+export interface PromiseRecord {
+  id: string;                 // p1, p2, ...
+  title: string;              // "One seat, one owner"
+  harm: string;               // "The same seat is sold twice"
+  why: string;                // what in the code makes it worth testing
+  attack: AttackMethod;
+  route: string;              // "POST /api/bookings"
+  file?: string; line?: number;
+  source: 'qwen' | 'repo' | 'rules';   // written by Qwen · read from the repo's doom.json · Doom's built-in rules (no model key)
+  status: PromiseStatus;
+  note?: string;
+  recipe: Recipe;
+  tries: Try[];
+  patches: PatchInfo[];       // every attempt; the last one with status "applied" is the fix
 }
 
-export interface RouteInfo {    // a discovered endpoint and why it's worth testing (src/discover)
-  method: string; path: string;
-  handlerFile?: string; handlerLine?: number;
-  score: number; probes: string[]; reasons: string[];
-  targetedBy?: AttackId;        // the attack that ran against it, if any
-}
+export interface RouteInfo { method: string; path: string; file?: string; line?: number; score: number; reasons: string[] }
 
 export interface AppInfo {     // how Doom booted the target (src/discover/stack.ts)
   dir: string; framework: string; pm: string; start: string; port: number;
   commit?: string; ref?: string;
   egress: 'blocked' | 'restricted' | 'open';
   notes: string[];
-  routes?: RouteInfo[];        // ranked, highest risk first
+  routes: RouteInfo[];
 }
 
+export interface AppStory { what: string; people: string; actions: string[] }  // what the reader understood
+
+export type RunStatus = 'booting' | 'reading' | 'attacking' | 'patching' | 'checking' | 'done' | 'error';
+
 export interface Board {
+  version: 2;
   runId: string;
   repo: string;
-  scope?: { basis: 'fixture' | 'flag' | 'prompt'; at: string }; // who confirmed the repo may be tested
-  pullRequest?: { url?: string; branch: string; applied: string[]; failed: string[] }; // the fix PR, if opened
+  target: 'daytona' | 'local';
+  scope?: { basis: 'fixture' | 'flag' | 'prompt' | 'site'; at: string }; // who confirmed the repo may be tested
+  startedAt: string; updatedAt: string; endedAt?: string;
+  status: RunStatus;
+  error?: string;              // plain words: why Doom can't run this app
+  crowd: number;               // people in the crowd
   app?: AppInfo;
-  baseUrl: string | null;     // target preview URL
-  round: number;
-  status: 'booting' | 'scouting' | 'attacking' | 'patching' | 'done' | 'error';
-  error?: string;             // human-readable, shown on dashboard (bad repo, won't boot, ...)
-  updatedAt: string;
-  sandboxes: SandboxInfo[];
-  findings: Finding[];
-  attacks: Attack[];
-  decisions: Decision[];
+  story?: AppStory;
+  promises: PromiseRecord[];
+  models?: { reader?: string; planner?: string; patch?: string };
+  pullRequest?: { url?: string; branch: string; applied: string[]; failed: string[] };
+  statusLog: { t: string; status: RunStatus }[];
   events: { t: string; agent: AgentName; msg: string }[];
 }
 
-// ---- Interface Sheila implements in src/sponsors/qwen.ts ----
-export type PlannerTool = 'launch_scout' | 'launch_race' | 'launch_enum' | 'propose_patch' | 'done';
-export interface QwenApi {
-  /** Pick the next step from the board. Reason must cite file:line. */
-  plan(board: Board, sourceFiles: Record<string, string>): Promise<{ tool: PlannerTool; attackId?: AttackId; reason: string }>;
-  /** Return a unified diff for `file`. `evidence` = failing attack + previous failed diff if retrying. */
-  patch(file: string, source: string, evidence: { attack: Attack; previousDiff?: string }): Promise<{ diff: string }>;
-  /** Scout helper: extract findings from a JS bundle + route list. */
-  scout(bundle: string, routes: string[]): Promise<Omit<Finding, 'id' | 'round' | 'createdAt' | 'consumes'>[]>;
-}
+export const now = () => new Date().toISOString();
 
-// ---- Interface Sheila implements in src/sponsors/nosana.ts ----
-export interface NosanaJudge {
-  /** Does this HTTP response body leak personal data? Return field names only. */
-  judge(responseBody: string): Promise<{ leaks: boolean; fields: string[]; records: number }>;
-}
-
-// ---- Board store ----
-const now = () => new Date().toISOString();
-
-export function newBoard(repo: string): Board {
+export function newBoard(repo: string, o: { runId?: string; target?: Board['target']; crowd?: number } = {}): Board {
+  const t = now();
   return {
-    runId: `run_${now().replace(/[:.]/g, '-')}`, repo, baseUrl: null, round: 1, status: 'booting',
-    updatedAt: now(), sandboxes: [], findings: [], attacks: [], decisions: [], events: [],
+    version: 2, runId: o.runId ?? `run_${t.replace(/[:.]/g, '-')}`, repo, target: o.target ?? 'daytona',
+    startedAt: t, updatedAt: t, status: 'booting', crowd: o.crowd ?? 54,
+    promises: [], statusLog: [{ t, status: 'booting' }], events: [],
   };
 }
+
+/** The patch that is in the app now, if any. */
+export const fixOf = (p: PromiseRecord): PatchInfo | undefined =>
+  p.status === 'fixed' ? [...p.patches].reverse().find((x) => x.status === 'applied') : undefined;
+
+export const isBug = (p: PromiseRecord) => p.status === 'broken' || p.status === 'fixed';
 
 export class BoardStore {
   constructor(public board: Board, private dir = `runs/${board.runId}`) { mkdirSync(this.dir, { recursive: true }); this.save(); }
   save() { this.board.updatedAt = now(); writeFileSync(`${this.dir}/board.json`, JSON.stringify(this.board, null, 2)); }
   log(agent: AgentName, msg: string) { this.board.events.push({ t: now(), agent, msg }); console.log(`[${agent}] ${msg}`); this.save(); }
-  addFinding(f: Omit<Finding, 'id' | 'round' | 'createdAt'>): Finding {
-    const full = { ...f, id: `f${this.board.findings.length + 1}`, round: this.board.round, createdAt: now() };
-    this.board.findings.push(full); this.save(); return full;
-  }
-  upsertAttack(a: Attack) {
-    const i = this.board.attacks.findIndex((x) => x.id === a.id && x.round === a.round);
-    if (i >= 0) this.board.attacks[i] = a; else this.board.attacks.push(a);
+  status(status: RunStatus) {
+    if (this.board.status === status) return;
+    this.board.status = status; this.board.statusLog.push({ t: now(), status });
+    if (status === 'done' || status === 'error') this.board.endedAt = now();
     this.save();
   }
-  setSandbox(s: SandboxInfo) {
-    const i = this.board.sandboxes.findIndex((x) => x.id === s.id);
-    if (i >= 0) this.board.sandboxes[i] = s; else this.board.sandboxes.push(s);
-    this.save();
-  }
-  decide(d: Omit<Decision, 't' | 'round'>) { this.board.decisions.push({ ...d, t: now(), round: this.board.round }); this.save(); }
   set(p: Partial<Board>) { Object.assign(this.board, p); this.save(); }
+  update(p: PromiseRecord, change: Partial<PromiseRecord> = {}) { Object.assign(p, change); this.save(); }
 }
