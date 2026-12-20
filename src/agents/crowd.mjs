@@ -70,7 +70,10 @@ function parse(raw) {
     }
     data = Buffer.concat(parts);
   }
-  return { status: Number(lines[0].split(' ')[1]) || 0, headers, cookies, body: data.toString('utf8') };
+  const body = data.toString('utf8'); let status = Number(lines[0].split(' ')[1]) || 0;
+  // SvelteKit form actions say "no" inside a 200 reply: {"type":"failure","status":400,...}
+  if (status === 200 && /^\{"type":"(failure|error)"/.test(body)) { try { status = Number(JSON.parse(body).status) || 400; } catch {} }
+  return { status, headers, cookies, body };
 }
 
 /**

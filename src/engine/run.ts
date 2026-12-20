@@ -121,7 +121,7 @@ export async function runEngine(store: BoardStore, r: Runner, o: EngineOptions =
   for (const p of B.promises) {
     halt(); store.status('attacking'); store.update(p, { status: 'testing' });
     let out = await trial(p, 'before');
-    for (let k = 1; k <= 2 && model && p.source === 'qwen' && (out.verdict === 'untested' || (out.verdict === 'not-crowd' && k === 1)) && !/rate-limited/.test(out.note ?? ''); k++) {
+    for (let k = 1; k <= 3 && model && p.source === 'qwen' && (out.verdict === 'untested' || (out.verdict === 'not-crowd' && k === 1)) && !/rate-limited/.test(out.note ?? ''); k++) {
       store.log('reader', `${p.id} recipe needs work (${out.note}); asking for a better one`);
       try { const d = await repairRecipe(ask, plan, p, out.note ?? '', out.log); p.tries = []; store.update(p, { ...d, title: p.title, harm: p.harm }); }
       catch (e: any) { out.note = out.verdict === 'untested' ? e.message : out.note; break; }

@@ -149,6 +149,9 @@ export function detectStack(tree: Tree, opts: { subdir?: string; port?: number }
     notes.push(`Prisma schema found: ${sqlite && migrations ? 'migrations applied' : migrations ? 'migrate deploy' : 'db push'} before start`);
   }
 
+  // SvelteKit's generated config has to exist before anything reads tsconfig.json.
+  if (!cfg.setup && framework === 'svelte') setup.unshift('npx svelte-kit sync');
+
   // Other migration tools: run the repo's own script, or the tables are missing.
   const migrate = !cfg.setup && !schema && ['migrate', 'db:migrate', 'migrate:latest', 'migration:run', 'migrations:run', 'db:push'].find((x) => scripts[x]);
   if (migrate) { setup.push(run(migrate)); notes.push(`"${migrate}" script before start`); }
