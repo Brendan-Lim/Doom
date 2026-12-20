@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Doom · Proof report · Brendan-Lim/Doom</title>
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/tokens.css"><link rel="stylesheet" href="assets/base.css"><link rel="stylesheet" href="assets/doom.css">
+<style>
+/* Proof report. Editorial: one claim, one picture of the evidence, then the receipts.
+   Large left-locked claim + mono figures: Redcircuit (class P). Quiet tables, mono IDs: Linear style (class V).
+   Before/after unit grids: owner preference for proportional comparisons over isolated big numbers. */
+.bar2 { display: flex; align-items: center; gap: 14px; height: 60px; }
+.bar2 .grow { flex: 1; } .bar2 .id { font: 500 12.5px var(--font-mono); color: var(--ink-3); }
+.claim { padding: 72px 0 80px; }
+.claim .wrap { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 64px; align-items: end; }
+.claim .k { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-bottom: 22px; }
+.claim h1 { font: 800 clamp(52px, 7.2vw, 112px)/.98 var(--font-display); letter-spacing: -.04em; }
+.claim h1 s { text-decoration: none; color: var(--bad); } .claim h1 s, .claim h1 em { white-space: nowrap; } .claim h1 em { font-style: normal; color: var(--ok); }
+.claim p { color: var(--ink-2); font-size: 18px; max-width: 52ch; margin: 22px 0 0; }
+.proof { display: grid; grid-template-columns: 1fr auto 1fr; gap: 18px; align-items: end; }
+.proof canvas { width: 100%; height: auto; }
+.proof .lab { display: flex; justify-content: space-between; align-items: baseline; margin-top: 10px; font: 500 12px var(--font-mono); color: var(--ink-3); }
+.proof .lab b { font: 700 30px/1 var(--font-mono); letter-spacing: -.04em; }
+.proof .lab b.bad { color: var(--bad); } .proof .lab b.ok { color: var(--ok); }
+.proof .to { font: 400 26px var(--font-mono); color: var(--ink-3); padding-bottom: 48px; }
+.legend { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 18px; font: 500 12px var(--font-mono); color: var(--ink-3); }
+.legend span { display: inline-flex; gap: 7px; align-items: center; }
+.legend i { width: 11px; height: 11px; display: inline-block; border-radius: 1.5px; }
+.sec2 { padding: 72px 0; border-top: 1px solid var(--hairline); }
+.sec2 .head { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 48px; }
+.sec2 h2 { font: 700 clamp(34px, 3.8vw, 56px)/1.05 var(--font-display); letter-spacing: -.025em; }
+.sec2 .note { color: var(--ink-3); font-size: 15px; margin-top: 10px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 16px 14px; border-bottom: 1px solid var(--hairline); vertical-align: middle; }
+th { font: 600 11.5px var(--font-mono); color: var(--ink-3); letter-spacing: .03em; }
+td { font-size: 15.5px; color: var(--ink-2); } td b { color: var(--ink); font: 600 14px var(--font-mono); }
+td.n { font: 700 22px var(--font-mono); white-space: nowrap; } td.n.bad { color: var(--bad); } td.n.ok { color: var(--ok); } td.n.na { color: var(--ink-3); font-size: 14px; font-weight: 500; }
+.fix { background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-stage); overflow: hidden; }
+.fix .why { padding: 18px 20px; border-bottom: 1px solid var(--hairline); color: var(--ink-2); font-size: 15.5px; line-height: 1.55; }
+.fix .why code { font: 500 .88em var(--font-mono); color: var(--ink); background: var(--surface-2); padding: 1px 5px; border-radius: 3px; }
+.diffh { display: flex; justify-content: space-between; gap: 12px; padding: 10px 20px; border-bottom: 1px solid var(--hairline); font: 500 12.5px var(--font-mono); color: var(--ink-3); }
+pre.diff { margin: 0; padding: 12px 0; font: 400 12.5px/1.7 var(--font-mono); color: var(--ink-2); }
+pre.diff span { display: block; padding: 0 16px 0 4.4ch; text-indent: -2ch; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fix .why code { white-space: nowrap; } .diffh { flex-wrap: wrap; }
+pre.diff .a { background: rgba(61,255,138,.07); color: #C9F5DA; } pre.diff .a::before { content: "+ "; color: var(--ok); }
+pre.diff .d { background: rgba(255,74,61,.08); color: #F3C2BD; } pre.diff .d::before { content: "− "; color: var(--bad); }
+pre.diff .c::before { content: "  "; }
+details.full summary { cursor: pointer; padding: 12px 20px; border-top: 1px solid var(--hairline); font: 600 12.5px var(--font-mono); color: var(--ink-2); }
+details.full pre.diff { max-height: 70vh; overflow: auto; border-top: 1px solid var(--hairline); }
+dl.meta { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin: 0; border-top: 1px solid var(--hairline); }
+dl.meta div { padding: 18px 16px 18px 0; border-bottom: 1px solid var(--hairline); }
+dl.meta dt { font: 500 11.5px var(--font-mono); color: var(--ink-3); margin-bottom: 6px; } dl.meta dd { margin: 0; font-size: 15.5px; }
+.leads { list-style: none; margin: 0; padding: 0; columns: 2; column-gap: 32px; }
+.leads li { break-inside: avoid; display: grid; grid-template-columns: 82px 1fr; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--hairline); font-size: 14.5px; color: var(--ink-2); align-items: center; }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 30px; }
+.actions .hint { width: 100%; font: 400 12.5px var(--font-mono); color: var(--ink-3); margin: 4px 0 0; }
+footer { border-top: 1px solid var(--hairline); padding: 30px 0 50px; color: var(--ink-3); font: 400 12.5px var(--font-mono); }
+@media (max-width: 1000px) { .bar2 .id { display: none; } .claim .wrap, .sec2 .head { grid-template-columns: minmax(0, 1fr); gap: 36px; } dl.meta { grid-template-columns: 1fr 1fr; } .leads { columns: 1; } }
+@media (max-width: 640px) {
+  .bar2 .id, .bar2 .chip, .bar2 .btn.ghost { display: none; } .claim { padding: 40px 0 56px; } .proof { gap: 10px; } .proof .to { font-size: 18px; padding-bottom: 40px; } .proof .lab b { font-size: 22px; }
+  .sec2 { padding: 52px 0; } th:nth-child(2), td:nth-child(2) { display: none; } th, td { padding: 12px 8px; } td.n { font-size: 18px; }
+  dl.meta { grid-template-columns: 1fr; }
+}
+@media (max-width: 400px) { th:nth-child(5), td:nth-child(5) { display: none; } td { font-size: 14px; } }
+</style></head>
+<body>
+<nav class="nav" aria-label="Report"><div class="wrap bar2">
+  <a class="brand" href="index.html"><img src="assets/knight.svg" alt="" width="28" height="28">doom</a>
+  <span class="chip unk"><i></i>Proof report</span><span class="id" id="rid"></span><span class="grow"></span>
+  <a class="btn ghost sm" href="run.html">Watch the run</a><button class="btn primary sm" type="button" id="dl">Download report</button>
+</div></nav>
+
+<main>
+<section class="claim"><div class="wrap">
+  <div>
+    <div class="k"><span class="chip ok"><i></i>Green after 1 patch</span><span class="mono muted" style="font-size:12.5px">Brendan-Lim/Doom · target-app · 19 Dec 2026</span></div>
+    <h1>Redeemed <s>54 times</s>. Now <em>once</em>. Proven.</h1>
+    <p>Doom sent 54 users at one one-time voucher in the same instant. All 54 got it. Qwen rewrote the handler, Doom sent the same 54 again: one got it, 53 were turned away.</p>
+    <div class="actions">
+      <button class="btn primary" type="button" disabled aria-describedby="prhint">Open a fix PR <svg viewBox="0 0 21 18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M0 9H20.1M12.1 1L20.1 9L12.1 17"/></svg></button>
+      <a class="btn ghost" href="#fix">Read the fix</a>
+      <p class="hint" id="prhint">Opening a PR is off for recorded runs. On your own repo, Doom pushes a doom/fix-* branch and opens the PR with this evidence.</p>
+    </div>
+  </div>
+  <figure style="margin:0" aria-label="Before and after: each square is one of the 54 requests">
+    <div class="proof">
+      <div><canvas data-people="54,9,54" aria-hidden="true"></canvas><div class="lab"><span>before</span><b class="bad">54</b></div></div>
+      <span class="to" aria-hidden="true">→</span>
+      <div><canvas data-people="54,9,1" aria-hidden="true"></canvas><div class="lab"><span>after</span><b class="ok">1</b></div></div>
+    </div>
+    <div class="legend"><span>One person per request. In colour: redeemed the voucher.</span></div>
+  </figure>
+</div></section>
+
+<section class="sec2"><div class="wrap head">
+  <div><h2>What broke. What holds.</h2><p class="note">Each attack replays a real incident pattern against the sandbox copy, before and after the patch.</p></div>
+  <table>
+    <thead><tr><th>Attack</th><th>Pattern</th><th>Before</th><th>After</th><th>Verdict</th></tr></thead>
+    <tbody>
+      <tr><td><b>race-voucher</b><br>54 redemptions of a one-time voucher, all at once</td><td>Starbucks gift cards, 2015</td><td class="n bad">54</td><td class="n ok">1</td><td><span class="chip ok"><i></i>fixed</span></td></tr>
+      <tr><td><b>enum-idor</b><br>Read user records by ID without logging in</td><td>Optus, 2022</td><td class="n na">not run</td><td class="n ok">0</td><td><span class="chip ok"><i></i>pass</span></td></tr>
+    </tbody>
+  </table>
+</div></section>
+
+<section class="sec2" id="fix"><div class="wrap head">
+  <div><h2>The fix</h2><p class="note">Written by Qwen max on the first try. Applied, restarted, re-attacked, green.</p></div>
+  <div class="fix">
+    <div class="why" id="why"></div>
+    <div class="diffh"><span id="dfile"></span><span id="dmeta"></span></div>
+    <pre class="diff" id="diff" tabindex="0" aria-label="Voucher fix excerpt"></pre>
+    <details class="full"><summary>Show the full patch</summary><pre class="diff" id="diffall" tabindex="0" aria-label="Full patch"></pre></details>
+  </div>
+</div></section>
+
+<section class="sec2"><div class="wrap head">
+  <div><h2>How it ran</h2><p class="note">Recorded in one run. Nothing was sent to a deployed site.</p></div>
+  <dl class="meta">
+    <div><dt>Target</dt><dd>Daytona sandbox, preview URL</dd></div>
+    <div><dt>Attackers</dt><dd>9 sandboxes × 6 requests</dd></div>
+    <div><dt>Total time</dt><dd>84.5 s, 2 rounds</dd></div>
+    <div><dt>Planner + patch</dt><dd>Qwen max</dd></div>
+    <div><dt>Bundle scout</dt><dd>Qwen flash</dd></div>
+    <div><dt>Board</dt><dd class="mono" style="font-size:13px">runs/daytona-qwen-1606</dd></div>
+  </dl>
+</div></section>
+
+<section class="sec2"><div class="wrap head">
+  <div><h2>What the app gave away</h2><p class="note">Nine leads from the bundle. Leads, not proofs: only the attacks above were run.</p></div>
+  <ul class="leads" id="leads"></ul>
+</div></section>
+</main>
+<footer><div class="wrap">Generated from the recorded board, runs/daytona-qwen-1606/board.json · sandbox URL removed</div></footer>
+
+<script src="assets/ui.js"></script><script src="assets/sprites.js"></script><script src="assets/run-data.js"></script>
+<script>
+const R = window.RUN, $ = (id) => document.getElementById(id), esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+// the recording cuts reasons at 300 characters: end on a whole word. Paths show as file:line, full path on hover.
+const whole = (s) => (s.length < 300 ? s : s.replace(/[\s,;:(]+\S*$/, "") + "…");
+const cite = (s) => esc(whole(s)).replace(/(`[^`]+`)/g, (m) => `<code>${m.slice(1, -1)}</code>`).replace(/[\w./-]+\/([\w-]+\.js:\d+(?:-\d+)?)/g, '<code title="$&">$1</code>');
+$("rid").textContent = R.runId;
+$("why").innerHTML = cite(R.decisions.find((d) => d.tool === "propose_patch").reason);
+const L = R.patch.diff.split("\n"), line = (l) => `<span class="${l[0] === "+" ? "a" : l[0] === "-" ? "d" : "c"}">${esc(l.slice(1)) || " "}</span>`;
+const a = L.findIndex((l) => l.includes("FIX 1")), b = L.findIndex((l, i) => i > a && /FIX 2/.test(l));
+$("diff").innerHTML = L.slice(a - 1, b > 0 ? b : a + 40).map(line).join("");
+document.querySelector("details.full").addEventListener("toggle", (e) => { $("diffall").innerHTML = e.target.open ? L.filter((l) => !/^(diff|index|---|\+\+\+|@@)/.test(l)).map(line).join("") : ""; });
+$("dfile").textContent = R.patch.file;
+$("dmeta").textContent = `+${L.filter((l) => l[0] === "+" && !l.startsWith("+++")).length} −${L.filter((l) => l[0] === "-" && !l.startsWith("---")).length} · attempt ${R.patch.attempt} · ${R.patch.status}`;
+const sev = (s) => (s === "critical" || s === "high" ? "bad" : s === "medium" ? "warn" : "unk");
+$("leads").innerHTML = R.findings.filter((f) => f.agent === "scout").map((f) => `<li><span class="chip ${sev(f.severity)}"><i></i>${f.severity}</span><span>${esc(f.title)}</span></li>`).join("");
+$("dl").onclick = () => { $("dl").textContent = "Preview only"; $("dl").disabled = true; };
+window.__ready = true;
+</script></body></html>

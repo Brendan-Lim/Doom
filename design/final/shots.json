@@ -1,0 +1,4 @@
+{"base":"site","out":".dev","scale":1,"shots":[
+{"name":"home-bad","page":"index.html?state=bad"},{"name":"home-ok","page":"index.html?state=ok"},{"name":"home-m","page":"index.html?state=bad","w":390,"h":844},{"name":"home-s","page":"index.html?state=ok","w":390,"h":664},
+{"name":"problem","page":"index.html#problem","full":true},{"name":"how","page":"index.html#how","full":true},{"name":"proof","page":"index.html#proof","full":true},{"name":"safety","page":"index.html#safety","full":true},
+{"name":"how-m","page":"index.html#how","w":390,"h":844},{"name":"proof-m","page":"index.html#proof","w":390,"h":844},{"name":"run-race","page":"run.html?t=37&hold=1"},{"name":"run-end","page":"run.html?end=1"},{"name":"run-m","page":"run.html?t=37&hold=1","w":390,"h":844},{"name":"report","page":"report.html"},{"name":"report-m","page":"report.html","w":390,"h":844}]}
