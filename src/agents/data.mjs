@@ -2,7 +2,6 @@
 // or run as a local child process. Works on the app folder (cwd).
 //   node data.mjs save <snap>            copy the whole folder (minus dependencies) to <snap>
 //   node data.mjs restore <snap>         put it back: changed files restored, new files removed
-//   node data.mjs keep <snap> <file>...  take the current version of these files into the snapshot (a patch)
 //   node data.mjs dbs <out>              copy every SQLite file to <out>/<n>.db (with its -wal), newest first
 import { closeSync, copyFileSync, cpSync, existsSync, mkdirSync, openSync, readSync, readdirSync, rmSync, statSync, utimesSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
@@ -20,9 +19,8 @@ const isSqlite = (f) => {
   try { const fd = openSync(f, 'r'), b = Buffer.alloc(16); readSync(fd, b, 0, 16, 0); closeSync(fd); return b.toString('latin1').startsWith('SQLite format 3'); } catch { return false; }
 };
 
-const [, , cmd, target, ...rest] = process.argv;
+const [, , cmd, target] = process.argv;
 if (cmd === 'save') { rmSync(target, { recursive: true, force: true }); let n = 0; for (const f of walk('.')) { copy(f, join(target, f)); n++; } console.log(n); }
-if (cmd === 'keep') for (const f of rest) copy(f, join(target, f));
 if (cmd === 'restore') {
   const want = new Set(walk(target)); let n = 0;
   for (const f of walk('.')) if (!want.has(f)) { rmSync(f, { force: true }); n++; }

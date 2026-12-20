@@ -50,10 +50,11 @@ export function daytonaRunner(): Runner {
       return listDbs(dir);
     },
     async deploy(files) {
-      await D.stopApp(t);
+      // Clean data, new code, new build: that becomes what every later reset goes back to.
+      await D.stopApp(t); await D.exec(t, 'node /tmp/doom-tools/data.mjs restore /tmp/doom-snap');
       for (const [rel, c] of Object.entries(files)) await D.writeFile(t, rel, c);
-      await D.exec(t, `node /tmp/doom-tools/data.mjs keep /tmp/doom-snap ${inApp(r, Object.keys(files))}`);
       if (t.stack.build) { try { await D.sh(t.sandbox, t.stack.build, D.appDir(t.stack), 600, t.stack.env); } catch (e: any) { throw new Error(`build failed: ${String(e.message).slice(-900)}`); } }
+      await D.exec(t, 'node /tmp/doom-tools/data.mjs save /tmp/doom-snap');
       await D.restart(t);
     },
     async teardown() { if (t) await D.teardown([t.sandbox]); },
@@ -61,8 +62,6 @@ export function daytonaRunner(): Runner {
   return r;
 }
 
-/** Repo paths as shell arguments relative to the app folder (files outside it are not part of the snapshot). */
-const inApp = (r: Runner, files: string[]) => files.filter((f) => !r.stack.dir || f.startsWith(`${r.stack.dir}/`)).map((f) => `'${(r.stack.dir ? f.slice(r.stack.dir.length + 1) : f).replace(/'/g, `'\\''`)}'`).join(' ');
 const listDbs = (dir: string) => readdirSync(dir).filter((f) => f.endsWith('.db')).sort().map((f) => join(dir, f));
 
 /**
@@ -138,10 +137,10 @@ export function localRunner(): Runner {
       return listDbs(dir);
     },
     async deploy(files) {
-      await stop();
+      await stop(); sh(`node "${DATA}" restore "${join(work, 'snap')}"`);
       for (const [rel, c] of Object.entries(files)) writeFileSync(join(root, rel), c);
-      sh(`node "${DATA}" keep "${join(work, 'snap')}" ${inApp(r, Object.keys(files))}`);
       if (r.stack.build) try { sh(r.stack.build, r.stack.env); } catch (e: any) { throw new Error(`build failed: ${e.message}`); }
+      sh(`node "${DATA}" save "${join(work, 'snap')}"`);
       await start();
     },
     async teardown() { await stop(); if (work && basename(work).startsWith('doom-local-')) rmSync(work, { recursive: true, force: true }); },

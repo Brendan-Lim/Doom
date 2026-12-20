@@ -36,7 +36,7 @@ const fix = (search: string, replace: string) => `WHY: the ticket is claimed bef
 
 test('engine: proves a race, repairs a bad recipe, throws away a fix that does not hold, keeps the one that does', { timeout: 120_000 }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'doom-t-')), repo = join(dir, 'app'); mkdirSync(repo);
-  writeFileSync(join(repo, 'package.json'), JSON.stringify({ name: 'shop', scripts: { start: 'node server.js' } })); writeFileSync(join(repo, 'server.js'), SERVER);
+  writeFileSync(join(repo, 'package.json'), JSON.stringify({ name: 'shop', scripts: { build: 'mkdir -p dist && cp server.js dist/server.js', start: 'node dist/server.js' } })   /* built: a reset must not bring the old build back */); writeFileSync(join(repo, 'server.js'), SERVER);
   let fixes = 0; const asked: string[] = [];
   const ask = async (m: { content: string }[]) => {
     const q = m[m.length - 1].content;
