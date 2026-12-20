@@ -11,7 +11,7 @@ import { hasModel, MODELS, ask as qwenAsk, type Ask } from '../model/qwen.js';
 import { countSql, schemaOf } from './data.js';
 import { judge, settle, settleFix, type Reply } from './judge.js';
 import { planPromises, readDraft, repairRecipe, rulesPromises, type Draft, type PlanInput } from './promises.js';
-import { readApp, sourceFor } from './read.js';
+import { codeFiles, readApp, sourceFor } from './read.js';
 import { writeFix } from './patch.js';
 
 export interface EngineOptions {
@@ -42,10 +42,11 @@ export async function runEngine(store: BoardStore, r: Runner, o: EngineOptions =
   store.log('reader', `${distinct.length} route${distinct.length === 1 ? '' : 's'} found${schema ? `, ${schema.split('\n').length} tables` : ''}`);
   if (!routes.length) throw new Error('No HTTP routes found in the code. Doom reads Express, Fastify, Koa, Hono and Next.js routes.');
   const readme = Object.entries(r.tree.contents).find(([f]) => /^readme\.md$/i.test(f.replace(r.stack.dir ? `${r.stack.dir}/` : '', '')))?.[1];
-  const source = () => sourceFor(r.tree, r.stack, routes).text;
+  let wanted: string[] = [];
+  const source = () => sourceFor(r.tree, r.stack, routes, wanted).text;
   if (model) {
     store.set({ models: { reader: MODELS.fast, planner: MODELS.max, patch: MODELS.max } });
-    try { store.set({ story: await readApp(ask, { source: source(), readme, routes }) }); store.log('reader', B.story!.what); }
+    try { const { files, ...story } = await readApp(ask, { source: source(), readme, routes, files: codeFiles(r.tree, r.stack.dir) }); wanted = files; store.set({ story }); store.log('reader', B.story!.what); }
     catch (e: any) { store.log('reader', `could not describe the app: ${e.message}`); }
   }
   halt();

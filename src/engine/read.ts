@@ -11,8 +11,11 @@ const NOISE = /(^|\/)(node_modules|dist|build|coverage|tests?|__tests__|e2e|cypr
 const STATE = /(^|\/)(db|database|store|storage|models?|entities|schema|seed|data|prisma|repositor(y|ies)|services?|controllers?|handlers?|queries|utils?)(\/|\.|s\.)/i;
 const ACCESS = /(auth|session|middleware|guard|jwt|passport|user|login)/i;
 
+/** Every code file that could matter, for the reader to choose from. */
+export const codeFiles = (tree: Tree, dir: string) => Object.keys(tree.contents).filter((f) => (!dir || f.startsWith(`${dir}/`)) && CODE.test(f) && !NOISE.test(f) && !/(^|\/)(components|static|styles)\//.test(f));
+
 /** Source files in the order the model should see them, cut to a character budget. Line numbers included. */
-export function sourceFor(tree: Tree, stack: Pick<Stack, 'dir'>, routes: Route[], budget = 160_000): { text: string; files: string[] } {
+export function sourceFor(tree: Tree, stack: Pick<Stack, 'dir'>, routes: Route[], first: string[] = [], budget = 180_000): { text: string; files: string[] } {
   const dir = stack.dir ? `${stack.dir}/` : '';
   const weight = new Map<string, number>();
   for (const f of Object.keys(tree.contents)) {
@@ -34,6 +37,7 @@ export function sourceFor(tree: Tree, stack: Pick<Stack, 'dir'>, routes: Route[]
     if (weight.has(a)) weight.set(a, weight.get(a)! + 4);
     for (const b of importedFiles(tree, a)) if (weight.has(b)) weight.set(b, weight.get(b)! + 2);
   }
+  first.forEach((f, k) => { if (weight.has(f)) weight.set(f, 1000 - k); });   // files the reader asked for
   const files: string[] = []; let text = '';
   for (const [f] of [...weight].sort((a, b) => b[1] - a[1] || a[0].length - b[0].length)) {
     const src = tree.contents[f];
@@ -44,7 +48,7 @@ export function sourceFor(tree: Tree, stack: Pick<Stack, 'dir'>, routes: Route[]
   return { text, files };
 }
 
-export async function readApp(ask: Ask, o: { source: string; readme?: string; routes: Route[] }): Promise<AppStory> {
+export async function readApp(ask: Ask, o: { source: string; readme?: string; routes: Route[]; files: string[] }): Promise<AppStory & { files: string[] }> {
   const out = await ask([
     { role: 'system', content: SYSTEM },
     { role: 'user', content:
@@ -56,14 +60,19 @@ ${o.routes.map((r) => `${r.method} ${r.path}`).join('\n').slice(0, 4000)}
 README (start)
 ${(o.readme ?? '(none)').slice(0, 2500)}
 
-SOURCE
+ALL SOURCE FILES
+${o.files.join('\n').slice(0, 14_000)}
+
+SOURCE (part of it)
 ${o.source.slice(0, 45_000)}
 
 Reply ONLY with JSON:
-{"what": "one sentence: what the app is for", "people": "who uses it, a few words", "actions": ["3 to 6 things people do in it that change data, each 2 to 6 words"]}` },
+{"what": "one sentence: what the app is for", "people": "who uses it, a few words", "actions": ["3 to 6 things people do in it that change data, each 2 to 6 words. Start with the one the app exists for"],
+ "files": ["up to 25 paths from ALL SOURCE FILES that a tester must read to try those actions over HTTP, most important first: the route of each action, the routes that create what it needs (a list, an item, a product, a group), sign-up and log-in, input validation, and the database schema"]}` },
   ], { model: MODELS.fast, json: true, timeoutMs: 120_000 });
   const j = parseJson(out);
   const s = (v: unknown, n: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
   if (!s(j.what, 10)) throw new Error('the reader returned no description');
-  return { what: s(j.what, 240), people: s(j.people, 120), actions: (Array.isArray(j.actions) ? j.actions : []).map((a: unknown) => s(a, 60)).filter(Boolean).slice(0, 6) };
+  return { what: s(j.what, 240), people: s(j.people, 120), actions: (Array.isArray(j.actions) ? j.actions : []).map((a: unknown) => s(a, 60)).filter(Boolean).slice(0, 6),
+    files: (Array.isArray(j.files) ? j.files : []).map(String).filter((f: string) => o.files.includes(f)).slice(0, 25) };
 }
