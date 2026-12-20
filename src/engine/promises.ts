@@ -14,7 +14,7 @@ export type Draft = Pick<PromiseRecord, 'title' | 'harm' | 'why' | 'attack' | 'r
 const FORMAT = `Each promise is:
 {
  "title": "the promise in 2 to 6 words, like: One seat, one owner",
- "harm": "what a user would see go wrong, one short sentence",
+ "harm": "what a user would see go wrong, one short sentence, no numbers",
  "why": "the exact code reason, one sentence, e.g.: reads stock, awaits the payment call, then writes stock",
  "attack": "limit" | "keep-all" | "private",
  "route": "POST /api/...",            // the route under attack, exactly as listed in ROUTES

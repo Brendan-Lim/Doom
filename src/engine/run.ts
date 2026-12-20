@@ -9,7 +9,7 @@ import { rankRoutes } from '../discover/rank.js';
 import { planRequest } from '../discover/request.js';
 import { hasModel, MODELS, ask as qwenAsk, type Ask } from '../model/qwen.js';
 import { countSql, schemaOf } from './data.js';
-import { judge, settle, type Reply } from './judge.js';
+import { judge, settle, settleFix, type Reply } from './judge.js';
 import { planPromises, readDraft, repairRecipe, rulesPromises, type Draft, type PlanInput } from './promises.js';
 import { readApp, sourceFor } from './read.js';
 import { writeFix } from './patch.js';
@@ -107,9 +107,10 @@ export async function runEngine(store: BoardStore, r: Runner, o: EngineOptions =
       if (!t.held) return { verdict: 'not-crowd', note: `fails one at a time: ${t.observed} counted, ${t.allowed} ${p.attack === 'keep-all' ? 'accepted' : 'allowed'}`, log };
     }
     const crowds: Try[] = []; let log: unknown;
+    const proof = p.tries.filter((x) => x.stage === 'before' && x.mode === 'crowd').length;
     for (;;) {
       const a = await attempt(p, stage, 'crowd', patch); say(p, a.t); crowds.push(a.t); log = a.log ?? log;
-      const s = settle(crowds);
+      const s = stage === 'before' ? settle(crowds) : settleFix(crowds, proof);
       if (s === 'again') continue;
       return { verdict: s, note: s === 'untested' ? a.t.note : s === 'unproven' ? `broke ${crowds.filter((x) => x.held === false).length} of ${crowds.length} crowds` : undefined, log };
     }

@@ -30,7 +30,7 @@ export function prBody(b: Board, patches: FixPatch[]): string {
   for (const { promise: p, files } of patches) {
     lines.push(`### ${p.title}`, '', `- **What users see:** ${p.harm}`, `- **Where:** \`${p.route}\`${p.file ? `, \`${p.file}${p.line ? `:${p.line}` : ''}\`` : ''}`, `- **Cause:** ${p.why}`, `- **Fix** (${files.map((f) => `\`${f}\``).join(', ')}): ${fixOf(p)!.why}`, '');
   }
-  lines.push('### How it was tested', '', `- Each test passed with requests sent one at a time, failed with the crowd, and failed again on another try. After the fix it passed one at a time and with the crowd twice.${patches.some((x) => x.promise.attack === 'private') ? ' Records readable without login were checked twice; that kind of bug needs no crowd.' : ''}`,
+  lines.push('### How it was tested', '', `- Each test passed with requests sent one at a time, failed with the crowd, and failed again on another try. After the fix it passed one at a time and against every crowd sent at it, at least as many as it took to prove the bug.${patches.some((x) => x.promise.attack === 'private') ? ' Records readable without login were checked twice; that kind of bug needs no crowd.' : ''}`,
     `- Tested at commit \`${b.app?.commit?.slice(0, 7) ?? 'unknown'}\`.`, '', 'Doom tested its own attack only. It did not run your test suite, so please review before merging.');
   return lines.join('\n');
 }

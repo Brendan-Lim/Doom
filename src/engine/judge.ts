@@ -53,12 +53,23 @@ function whyNobody(replies: Reply[], outcomes: string): string {
   return `no request was accepted (first reply: ${r ? `${r.status || 'none'} ${(r.error ?? r.body).replace(/\s+/g, ' ').slice(0, 160)}` : 'none'})`.trim();
 }
 
-/** A bug needs two broken crowds. One out of three is reported, never counted. */
+export const MAX_CROWDS = 6;
+
+/**
+ * A bug needs two broken crowds. Two clean crowds and no break: it held. After one break Doom keeps
+ * trying to see it again, because a race depends on timing; a single break is reported, never counted.
+ */
 export function settle(crowds: Pick<Try, 'held'>[]): 'again' | 'broken' | 'held' | 'unproven' | 'untested' {
-  const fair = crowds.filter((t) => t.held !== null);
-  const broke = fair.filter((t) => !t.held).length, held = fair.length - broke;
-  if (crowds.length - fair.length >= 2) return 'untested';
+  const fair = crowds.filter((t) => t.held !== null), broke = fair.filter((t) => !t.held).length;
   if (broke >= 2) return 'broken';
-  if (held >= 2) return broke ? 'unproven' : 'held';
-  return 'again';
+  if (crowds.length - fair.length >= 2) return broke ? 'unproven' : 'untested';
+  if (!broke) return fair.length >= 2 ? 'held' : 'again';
+  return crowds.length >= MAX_CROWDS ? 'unproven' : 'again';
+}
+
+/** After a fix: one break is enough to reject it, and it must hold for as many crowds as the proof took. */
+export function settleFix(crowds: Pick<Try, 'held'>[], needed: number): 'again' | 'broken' | 'held' | 'untested' {
+  if (crowds.some((t) => t.held === false)) return 'broken';
+  if (crowds.filter((t) => t.held === null).length >= 2) return 'untested';
+  return crowds.filter((t) => t.held).length >= Math.max(2, needed) ? 'held' : 'again';
 }

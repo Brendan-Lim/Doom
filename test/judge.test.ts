@@ -4,7 +4,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { judge, settle, leaks, type Reply } from '../src/engine/judge.js';
+import { judge, settle, settleFix, leaks, type Reply } from '../src/engine/judge.js';
 import { countSql, checkQuery, schemaOf } from '../src/engine/data.js';
 import type { Recipe } from '../src/board.js';
 
@@ -41,7 +41,8 @@ test('settle: two breaks prove a bug, one break never does', () => {
   const t = (...h: (boolean | null)[]) => settle(h.map((held) => ({ held })));
   assert.equal(t(false), 'again'); assert.equal(t(false, false), 'broken');
   assert.equal(t(true, true), 'held'); assert.equal(t(false, true), 'again');
-  assert.equal(t(false, true, true), 'unproven'); assert.equal(t(false, true, false), 'broken');
+  assert.equal(t(true, false), 'again'); assert.equal(t(false, true, true), 'again'); assert.equal(t(false, true, true, false), 'broken');
+  assert.equal(t(false, true, true, true, true, true), 'unproven');
   assert.equal(t(null, null), 'untested');
 });
 
@@ -55,4 +56,10 @@ test('countSql: reads a copy, binds values, refuses anything but one SELECT', ()
   assert.ok(checkQuery('SELECT 1; DROP TABLE seats')); assert.equal(checkQuery('SELECT COUNT(*) FROM seats;'), undefined);
   assert.throws(() => countSql([], 'SELECT 1'), /no SQLite file/);
   assert.match(schemaOf([f]), /CREATE TABLE seats.*3 rows at start/);
+});
+
+test('settleFix: a fix for a flaky bug has to hold as often as the proof took', () => {
+  const t = (n: number, ...h: (boolean | null)[]) => settleFix(h.map((held) => ({ held })), n);
+  assert.equal(t(2, true), 'again'); assert.equal(t(2, true, true), 'held'); assert.equal(t(4, true, true), 'again');
+  assert.equal(t(4, true, true, true, true), 'held'); assert.equal(t(2, true, false), 'broken'); assert.equal(t(2, null, null), 'untested');
 });

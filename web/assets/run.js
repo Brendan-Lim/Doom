@@ -105,7 +105,7 @@ function show(animate) {
     if (end) return STATUS[p.status];
     const done = p.tries.filter((y) => at(y.endT) <= t); if (!done.length) return p.tries.length && at(p.tries[0].t) <= t ? STATUS.testing : STATUS.listed;
     const after = done.filter((y) => y.stage !== "before" && y.mode === "crowd"), b = done.filter((y) => y.stage === "before" && y.mode === "crowd" && y.held === false).length, all = p.tries.filter((y) => y.stage === "before").every((y) => at(y.endT) <= t) && (!live || p.status !== "testing");
-    if (p.status === "fixed" && after.length >= 2) return STATUS.fixed; if (b >= 2) return STATUS.broken; return all && !["broken", "fixed"].includes(p.status) ? STATUS[p.status] : STATUS.testing;
+    if (p.status === "fixed" && after.length >= Math.max(2, p.tries.filter((y) => y.stage === "before" && y.mode === "crowd").length)) return STATUS.fixed; if (b >= 2) return STATUS.broken; return all && !["broken", "fixed"].includes(p.status) ? STATUS[p.status] : STATUS.testing;
   };
   const list = B.promises.filter((p) => end || listed(p) <= t); set($("pn"), list.length ? String(list.length) : "");
   let view, f;
@@ -113,7 +113,7 @@ function show(animate) {
   if (!f?.p && (view === "crowd" || view === "patch")) view = "read";
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("on", v.dataset.v === view));
   set($("board"), list.map((p) => { const st = statusAt(p); return `<div class="att ${f?.p === p && !end ? "cur" : ""}"><div><b>${esc(p.title)}</b><span>${esc(p.route)}</span></div><span class="chip ${st[0]}"><i></i>${st[1]}</span></div>`; }).join("") || `<span class="mono muted" style="font-size:13px">${end ? "Nothing to list." : "Not written yet."}</span>`);
-  set($("log"), B.events.filter((e) => end || at(e.t) <= t).slice(-7).reverse().map((e) => `<li><time>${fmt(at(e.t))}</time>${esc(e.msg.split("\n")[0].slice(0, 220))}</li>`).join(""));
+  set($("log"), B.events.filter((e) => end || at(e.t) <= t).slice(-7).reverse().map((e) => `<li><time>${fmt(at(e.t))}</time>${esc(e.msg.split("\n")[0].replace(/^p(\d) /, "$1. ").slice(0, 220))}</li>`).join(""));
 
   const H = (chip, word, title, lede, when = "") => { $("stchip").className = `chip ${chip}`; set($("stchip"), `<i></i>${word}`); set($("title"), title); set($("lede"), lede); set($("stwhen"), when); };
   if (view === "boot") {
@@ -126,7 +126,7 @@ function show(animate) {
   else if (view === "patch") { H("unk", "Patching", f.patch ? (f.patch.status === "failed" && !f.patch.files.length ? "That fix won't do." : "Here's the fix.") : "Broken. Now Qwen fixes it.", esc(`${f.p.title}: ${f.p.harm}`), f.patch ? "" : "waiting on Qwen"); patchView(f); }
   else { const h = headline(B), bugs = B.promises.filter(isBug); H(h.tone === "bad" ? "bad" : h.tone === "ok" ? "ok" : "unk", B.status === "error" ? "Stopped" : "Done", h.tone === "unk" ? esc(h.text) : `<em class="${h.tone}">${esc(h.text)}</em>`, B.status === "error" ? "This is a real answer too: the report says what Doom tried." : esc(B.story?.what ?? ""), `${fmt(END)} in total`); resultView();
     $("done").className = `done on ${h.tone === "ok" ? "" : h.tone}`;
-    set($("done"), `<p>${bugs.length ? `<b>${s(bugs.length, "bug")}.</b> Each was fine one at a time and broke twice with the crowd${bugs.some((p) => p.attack === "private") ? " (records open to strangers need no crowd)" : ""}. The live site never saw a request.` : B.status === "error" ? "<b>No result.</b> Nothing was sent to a live site." : "<b>Nothing to fix.</b> The same report shows what was tried."}</p><a class="btn primary" href="report.html?run=${id}">See the proof report</a>`); }
+    set($("done"), `<p>${bugs.length ? `<b>${s(bugs.length, "bug")}.</b> Each was fine one at a time and broke at least twice with the crowd${bugs.some((p) => p.attack === "private") ? " (records open to strangers need no crowd)" : ""}. The live site never saw a request.` : B.status === "error" ? "<b>No result.</b> Nothing was sent to a live site." : "<b>Nothing to fix.</b> The same report shows what was tried."}</p><a class="btn primary" href="report.html?run=${id}">See the proof report</a>`); }
   if (view !== "result") $("done").classList.remove("on");
 }
 
@@ -173,7 +173,8 @@ function follow() { // live
   const get = async (u) => { try { const r = await fetch(u); return r.ok ? await r.json() : null; } catch { return null; } };
   if (!id) { const list = await get("runs/index.json"); if (list?.[0]) return void location.replace(`run.html?run=${list[0].id}`); }
   if (q.get("live") === "1") return follow();
-  B = (await get(`runs/${id}/board.json`)) ?? (await get(`api/runs/${id}`));
+  const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  B = (local && (await get(`api/runs/${id}`))) || (await get(`runs/${id}/board.json`));
   if (!B) { set($("title"), "No such run."); set($("lede"), '<a href="index.html#proof">See the recorded runs</a>'); window.__ready = true; return; }
   if (!over()) return follow();
   start(); set($("mode"), `<i></i>Recorded run · ${new Date(B.startedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`);
