@@ -34,9 +34,12 @@ export async function runEngine(store: BoardStore, r: Runner, o: EngineOptions =
   store.status('reading');
   const routes = discoverRoutes(r.tree, r.stack.dir);
   const ranked = rankRoutes(routes);
+  const once = new Map<string, (typeof routes)[number]>();   // a router mounted twice (/api and /api/v2) is one route
+  for (const x of routes) { const k = `${x.method} ${x.file}:${x.line}`, had = once.get(k); if (!had || x.path.length < had.path.length) once.set(k, x); }
+  const distinct = [...once.values()];
   const schema = schemaOf(await r.databases());
-  store.set({ app: { ...B.app!, routes: routes.map((x) => { const k = ranked.find((y) => y.route === x); return { method: x.method, path: x.path, file: x.handler?.file ?? x.file, line: x.handler?.line ?? x.line, score: k?.score ?? 0, reasons: k?.reasons ?? [] }; }).sort((a, b) => b.score - a.score) } });
-  store.log('reader', `${routes.length} route${routes.length === 1 ? '' : 's'} found${schema ? `, ${schema.split('\n').length} tables` : ''}`);
+  store.set({ app: { ...B.app!, routes: distinct.map((x) => { const k = ranked.find((y) => y.route === x); return { method: x.method, path: x.path, file: x.handler?.file ?? x.file, line: x.handler?.line ?? x.line, score: k?.score ?? 0, reasons: k?.reasons ?? [] }; }).sort((a, b) => b.score - a.score) } });
+  store.log('reader', `${distinct.length} route${distinct.length === 1 ? '' : 's'} found${schema ? `, ${schema.split('\n').length} tables` : ''}`);
   if (!routes.length) throw new Error('No HTTP routes found in the code. Doom reads Express, Fastify, Koa, Hono and Next.js routes.');
   const readme = Object.entries(r.tree.contents).find(([f]) => /^readme\.md$/i.test(f.replace(r.stack.dir ? `${r.stack.dir}/` : '', '')))?.[1];
   const source = () => sourceFor(r.tree, r.stack, routes).text;

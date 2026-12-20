@@ -50,6 +50,7 @@ test('countSql: reads a copy, binds values, refuses anything but one SELECT', ()
   const db = new DatabaseSync(f); db.exec("CREATE TABLE seats(id INTEGER, who TEXT); INSERT INTO seats VALUES (7,'a'),(7,'b'),(8,'c')"); db.close();
   assert.equal(countSql([f], 'SELECT COUNT(*) FROM seats WHERE id = {{id}}', { id: 7 }), 2);
   assert.equal(countSql([f], "SELECT COUNT(*) FROM seats WHERE who = '{{w}}'", { w: "a' OR 1=1 --" }), 0);
+  assert.equal(countSql([f], "SELECT COUNT(*) FROM seats WHERE who LIKE '{{w}}%' OR who = 'b'", { w: 'a' }), 2);
   assert.throws(() => countSql([f], 'DELETE FROM seats'), /not a SELECT/);
   assert.ok(checkQuery('SELECT 1; DROP TABLE seats')); assert.equal(checkQuery('SELECT COUNT(*) FROM seats;'), undefined);
   assert.throws(() => countSql([], 'SELECT 1'), /no SQLite file/);

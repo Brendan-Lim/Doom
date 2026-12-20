@@ -83,6 +83,21 @@ function resolveImport(tree: Tree, file: string, spec: string): string | undefin
   return [p, `${noExt}.ts`, `${noExt}.js`, `${noExt}.mjs`, `${p}.ts`, `${p}.js`, `${p}/index.ts`, `${p}/index.js`].find((c) => tree.contents[c] != null);
 }
 
+/** Every repo file this file imports, aliases such as "@/x" and "$lib/x" included. */
+export function importedFiles(tree: Tree, file: string): string[] {
+  const out = new Set<string>();
+  for (const m of (tree.contents[file] ?? '').matchAll(/(?:from\s*|require\(\s*|import\(\s*)['"]([^'"]+)['"]/g)) {
+    const spec = m[1];
+    let to = resolveImport(tree, file, spec);
+    if (!to && /^(@|~|\$\w*)\//.test(spec)) {
+      const tail = spec.replace(/^[^/]+\//, ''), root = spec.startsWith('$lib') ? 'lib/' : '';
+      to = Object.keys(tree.contents).find((f) => f.replace(/(\/index)?\.((m|c)?[jt]sx?)$/, '').endsWith(`/${root}${tail}`.replace(/\.js$/, '')) || f.replace(/(\/index)?\.((m|c)?[jt]sx?)$/, '') === tail);
+    }
+    if (to) out.add(to);
+  }
+  return [...out];
+}
+
 function imports(tree: Tree, file: string, src: string): Map<string, string> {
   const m = new Map<string, string>();
   for (const x of src.matchAll(/import\s+(?:(\w+)|\*\s+as\s+(\w+)|\{([^}]+)\})\s*(?:,\s*\{([^}]+)\})?\s*from\s*['"]([^'"]+)['"]/g)) {

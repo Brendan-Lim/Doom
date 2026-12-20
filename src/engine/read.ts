@@ -2,16 +2,17 @@
 // app is for, who uses it and what they do in it. Pure text in, plain words out.
 import type { AppStory } from '../board.js';
 import type { Stack, Tree } from '../discover/stack.js';
-import type { Route } from '../discover/routes.js';
+import { importedFiles, type Route } from '../discover/routes.js';
+import { rankRoute } from '../discover/rank.js';
 import { MODELS, SYSTEM, parseJson, type Ask } from '../model/qwen.js';
 
 const CODE = /\.((m|c)?[jt]sx?|prisma|sql)$/;
 const NOISE = /(^|\/)(node_modules|dist|build|coverage|tests?|__tests__|e2e|cypress|docs?|migrations|locales?|i18n|public\/(vendor|lib)|fixed|attacks)\/|\.(test|spec|config|min|stories)\.|(^|\/)(eslint|prettier|vite|tailwind|postcss|jest)\b/i;
-const STATE = /(^|\/)(db|database|store|storage|models?|entities|schema|seed|data|prisma|repositor(y|ies)|services?|controllers?|handlers?|lib)(\/|\.|s\.)/i;
+const STATE = /(^|\/)(db|database|store|storage|models?|entities|schema|seed|data|prisma|repositor(y|ies)|services?|controllers?|handlers?|queries|utils?)(\/|\.|s\.)/i;
 const ACCESS = /(auth|session|middleware|guard|jwt|passport|user|login)/i;
 
 /** Source files in the order the model should see them, cut to a character budget. Line numbers included. */
-export function sourceFor(tree: Tree, stack: Pick<Stack, 'dir'>, routes: Route[], budget = 130_000): { text: string; files: string[] } {
+export function sourceFor(tree: Tree, stack: Pick<Stack, 'dir'>, routes: Route[], budget = 160_000): { text: string; files: string[] } {
   const dir = stack.dir ? `${stack.dir}/` : '';
   const weight = new Map<string, number>();
   for (const f of Object.keys(tree.contents)) {
@@ -20,11 +21,19 @@ export function sourceFor(tree: Tree, stack: Pick<Stack, 'dir'>, routes: Route[]
     if (/schema\.prisma$|\.sql$/.test(f)) w += 60;
     if (STATE.test(f)) w += 20;
     if (ACCESS.test(f)) w += 12;
+    if (/(^|\/)(components|static|public|pages\/(?!api)|styles|templates|patches)\//.test(f)) w -= 30;
     if (/\.[jt]sx$/.test(f)) w -= 8;                                          // screens: last
     if (/(^|\/)(server|app|index|main)\.(m|c)?[jt]s$/.test(f)) w += 15;
     weight.set(f, w);
   }
-  for (const r of routes) for (const f of new Set([r.file, r.handler?.file])) if (f && weight.has(f)) weight.set(f, weight.get(f)! + (r.method === 'GET' ? 4 : 10));
+  const best = new Map<string, number>();   // the files that hold the most promising routes come first
+  for (const r of routes) for (const f of new Set([r.file, r.handler?.file])) if (f && weight.has(f)) best.set(f, Math.max(best.get(f) ?? 0, (r.method === 'GET' ? 4 : 14) + 4 * Math.max(0, rankRoute(r).score)));
+  for (const [f, w] of best) weight.set(f, weight.get(f)! + w);
+  // What the write routes use comes along: their imports, and the imports of those.
+  for (const h of new Set(routes.filter((r) => r.method !== 'GET').map((r) => r.handler?.file ?? r.file))) for (const a of importedFiles(tree, h)) {
+    if (weight.has(a)) weight.set(a, weight.get(a)! + 4);
+    for (const b of importedFiles(tree, a)) if (weight.has(b)) weight.set(b, weight.get(b)! + 2);
+  }
   const files: string[] = []; let text = '';
   for (const [f] of [...weight].sort((a, b) => b[1] - a[1] || a[0].length - b[0].length)) {
     const src = tree.contents[f];

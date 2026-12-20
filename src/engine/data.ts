@@ -17,7 +17,14 @@ export function countSql(files: string[], query: string, vars: Record<string, un
   const bad = checkQuery(query); if (bad) throw new Error(bad);
   if (!files.length) throw new Error('the app has no SQLite file');
   const args: (string | number | null)[] = [];
-  const sql = query.replace(/(['"]?)\{\{(\w+)\}\}\1/g, (_m, _q, k) => { const v = vars[k]; args.push(typeof v === 'number' || typeof v === 'string' ? v : v == null ? null : String(v)); return '?'; });
+  const value = (k: string) => { const v = vars[k]; return typeof v === 'number' || typeof v === 'string' ? v : v == null ? null : String(v); };
+  // '...{{run}}...' → one bound string; a bare {{id}} → one bound value. The values never become SQL.
+  const sql = query.replace(/'((?:[^']|'')*)'|\{\{(\w+)\}\}/g, (m, lit, bare) => {
+    if (bare) { args.push(value(bare)); return '?'; }
+    if (!lit.includes('{{')) return m;
+    const whole = lit.match(/^\{\{(\w+)\}\}$/);
+    args.push(whole ? value(whole[1]) : lit.replace(/''/g, "'").replace(/\{\{(\w+)\}\}/g, (_: string, k: string) => String(value(k) ?? ''))); return '?';
+  });
   let last = '';
   for (const f of files) {
     let db: DatabaseSync | undefined;
