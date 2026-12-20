@@ -6,6 +6,7 @@ const $ = (id) => document.getElementById(id), q = new URLSearchParams(location.
 const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const cite = (v) => esc(v).replace(/`([^`]+)`/g, "<code>$1</code>");
 const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+const short = (v, n = 220) => (v.length <= n ? v : v.slice(0, n).replace(/[\s,;:(]+\S*$/, "") + "…");
 const set = (el, html) => { if (el.__h !== html) { el.__h = html; el.innerHTML = html; } };   // touch the page only when something changed
 const id = (q.get("run") || "").replace(/[^\w-]/g, "");
 let B, live = false, END = 0, t = 0, playing = true, raf = 0, last = 0;
@@ -105,7 +106,7 @@ function show(animate) {
     if (end) return STATUS[p.status];
     const done = p.tries.filter((y) => at(y.endT) <= t); if (!done.length) return p.tries.length && at(p.tries[0].t) <= t ? STATUS.testing : STATUS.listed;
     const after = done.filter((y) => y.stage !== "before" && y.mode === "crowd"), b = done.filter((y) => y.stage === "before" && y.mode === "crowd" && y.held === false).length, all = p.tries.filter((y) => y.stage === "before").every((y) => at(y.endT) <= t) && (!live || p.status !== "testing");
-    if (p.status === "fixed" && after.length >= Math.max(2, p.tries.filter((y) => y.stage === "before" && y.mode === "crowd").length)) return STATUS.fixed; if (b >= 2) return STATUS.broken; return all && !["broken", "fixed"].includes(p.status) ? STATUS[p.status] : STATUS.testing;
+    if (p.status === "fixed" && after.length >= Math.max(2, p.tries.filter((y) => y.stage === "before" && y.mode === "crowd").length)) return STATUS.fixed; if (all && !["broken", "fixed", "testing"].includes(p.status)) return STATUS[p.status]; return b >= 2 ? STATUS.broken : STATUS.testing;
   };
   const list = B.promises.filter((p) => end || listed(p) <= t); set($("pn"), list.length ? String(list.length) : "");
   let view, f;
@@ -113,7 +114,7 @@ function show(animate) {
   if (!f?.p && (view === "crowd" || view === "patch")) view = "read";
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("on", v.dataset.v === view));
   set($("board"), list.map((p) => { const st = statusAt(p); return `<div class="att ${f?.p === p && !end ? "cur" : ""}"><div><b>${esc(p.title)}</b><span>${esc(p.route)}</span></div><span class="chip ${st[0]}"><i></i>${st[1]}</span></div>`; }).join("") || `<span class="mono muted" style="font-size:13px">${end ? "Nothing to list." : "Not written yet."}</span>`);
-  set($("log"), B.events.filter((e) => end || at(e.t) <= t).slice(-7).reverse().map((e) => `<li><time>${fmt(at(e.t))}</time>${esc(e.msg.split("\n")[0].replace(/^p(\d) /, "$1. ").slice(0, 220))}</li>`).join(""));
+  set($("log"), B.events.filter((e) => end || at(e.t) <= t).slice(-7).reverse().map((e) => `<li><time>${fmt(at(e.t))}</time>${esc(short(e.msg.split("\n")[0].replace(/^p(\d) /, "$1. ")))}</li>`).join(""));
 
   const H = (chip, word, title, lede, when = "") => { $("stchip").className = `chip ${chip}`; set($("stchip"), `<i></i>${word}`); set($("title"), title); set($("lede"), lede); set($("stwhen"), when); };
   if (view === "boot") {
@@ -126,7 +127,7 @@ function show(animate) {
   else if (view === "patch") { H("unk", "Patching", f.patch ? (f.patch.status === "failed" && !f.patch.files.length ? "That fix won't do." : "Here's the fix.") : "Broken. Now Qwen fixes it.", esc(`${f.p.title}: ${f.p.harm}`), f.patch ? "" : "waiting on Qwen"); patchView(f); }
   else { const h = headline(B), bugs = B.promises.filter(isBug); H(h.tone === "bad" ? "bad" : h.tone === "ok" ? "ok" : "unk", B.status === "error" ? "Stopped" : "Done", h.tone === "unk" ? esc(h.text) : `<em class="${h.tone}">${esc(h.text)}</em>`, B.status === "error" ? "This is a real answer too: the report says what Doom tried." : esc(B.story?.what ?? ""), `${fmt(END)} in total`); resultView();
     $("done").className = `done on ${h.tone === "ok" ? "" : h.tone}`;
-    set($("done"), `<p>${bugs.length ? `<b>${s(bugs.length, "bug")}.</b> Each was fine one at a time and broke at least twice with the crowd${bugs.some((p) => p.attack === "private") ? " (records open to strangers need no crowd)" : ""}. The live site never saw a request.` : B.status === "error" ? "<b>No result.</b> Nothing was sent to a live site." : "<b>Nothing to fix.</b> The same report shows what was tried."}</p><a class="btn primary" href="report.html?run=${id}">See the proof report</a>`); }
+    set($("done"), `<p>${bugs.length ? `<b>${s(bugs.length, "bug")}.</b> ${bugs.length === 1 ? "The app was" : "Each was"} fine one at a time and broke at least twice with the crowd${bugs.some((p) => p.attack === "private") ? " (records open to strangers need no crowd)" : ""}. The live site never saw a request.` : B.status === "error" ? "<b>No result.</b> Nothing was sent to a live site." : "<b>Nothing to fix.</b> The same report shows what was tried."}</p><a class="btn primary" href="report.html?run=${id}">See the proof report</a>`); }
   if (view !== "result") $("done").classList.remove("on");
 }
 

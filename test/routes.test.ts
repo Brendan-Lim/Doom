@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { discoverRoutes, blockEnd } from '../src/discover/routes.js';
 import type { Tree } from '../src/discover/stack.js';
+import { readDraft } from '../src/engine/promises.js';
 
 const t = (contents: Record<string, string>): Tree => ({ files: Object.keys(contents), contents });
 const read = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
@@ -76,4 +77,10 @@ test('Next.js app router and pages/api', () => {
 test('blockEnd skips braces inside strings, templates and comments', () => {
   const src = 'function f() { const s = "}"; const t = `${1}}`; // }\n /* } */ return 1; } tail';
   assert.equal(src.slice(0, blockEnd(src, 0)).endsWith('return 1; }'), true);
+});
+
+test('a recipe path with a hole is matched to the parameter route, not to a fixed page', () => {
+  const routes = discoverRoutes(t({ 'a.js': "const app = express();\napp.get('/login', (q, r) => { r.end(); });\napp.get('/:id', (q, r) => { r.end(); });" }));
+  const d = readDraft({ title: 'Every click counted', attack: 'limit', recipe: { setup: [{ method: 'GET', path: '/login', save: { code: 'c' } }], fire: { method: 'GET', path: '/{{code}}' }, check: { by: 'responses' }, max: 1 } }, routes);
+  assert.equal(d.route, 'GET /:id');
 });

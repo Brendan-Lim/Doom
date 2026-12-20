@@ -206,7 +206,9 @@ export function readDraft(raw: any, routes: Route[]): Draft {
   } : undefined;
 
   // The route and the line shown to people come from Doom's own reading of the code when it can match them.
-  const hit = routes.find((x) => x.method === fire.method && matchesRoute(fire.path, x.path));
+  // A hole fits a route parameter best: /{{code}} is /:id, not /login.
+  const exact = (x: Route) => x.path.split('/').filter((s, k) => !s.startsWith(':') && /\{\{/.test(fire.path.split('?')[0].split('/')[k] ?? '')).length;
+  const hit = routes.filter((x) => x.method === fire.method && matchesRoute(fire.path, x.path)).sort((a, b) => exact(a) - exact(b))[0];
   if (routes.length && !hit && !routes.some((x) => matchesRoute(fire.path, x.path))) throw new Error(`fire: ${fire.method} ${fire.path} is not a route of this app`);
   const file = typeof raw.file === 'string' && raw.file ? raw.file.replace(/^\.?\//, '') : hit?.handler?.file ?? hit?.file;
   const line = Number(raw.line) > 0 ? Math.round(Number(raw.line)) : hit?.handler?.line ?? hit?.line;
