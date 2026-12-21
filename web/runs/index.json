@@ -22,5 +22,13 @@
     "about": "URL shortener, 11k stars",
     "star": "p4",
     "date": "2026-12-20"
+  },
+  {
+    "id": "enclosed",
+    "repo": "https://github.com/CorentinTh/enclosed",
+    "title": "Enclosed",
+    "about": "encrypted notes, 2k stars",
+    "star": "p1",
+    "date": "2026-12-21"
   }
 ]
