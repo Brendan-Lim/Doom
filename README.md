@@ -36,6 +36,8 @@ Orchestrator (src/orchestrator.ts)  ──  findings board (src/board.ts) ──
    ├─ Race swarm — 9 workers × 6 POSTs, all fired at the same START_AT       (src/agents/scripts.ts)
    ├─ Enumerator — walks /api/users/:id; Nosana judge checks the responses for PII
    └─ Qwen max — reads handler + evidence → full fixed file → diff → applied in the sandbox → restart → re-run
+         │
+   Proof report (src/report.ts) — one self-contained HTML page: before→after, the diff, the re-run
 ```
 
 - **Agents never talk to each other.** They return results to the orchestrator, which is the only writer of the board.
@@ -97,6 +99,17 @@ Override any of this with a `doom.json` in the repo root or the app folder:
 { "dir": "apps/api", "start": "node dist/server.js", "build": "npm run build", "port": 8080,
   "health": "/healthz", "env": { "DATABASE_URL": "file:./doom.db" }, "setup": ["npx prisma db push"] }
 ```
+
+### Share the proof
+
+Every run writes a self-contained `runs/<id>/report.html`: the headline verdict, each bug's before→after under synchronized traffic, the diff Qwen wrote, the round-by-round re-run, and how Doom booted the repo. No scripts, no external calls — one file to attach to a PR or send a teammate.
+
+```bash
+npm run report                        # the newest run → runs/<id>/report.html
+npm run report -- runs/<id>/board.json --out report.html
+```
+
+While a run's board is served, the same report is at `http://localhost:4000/report`.
 
 ### Safety
 

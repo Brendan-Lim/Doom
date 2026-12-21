@@ -4,8 +4,9 @@
 //                                        (Daytona target; WORKERS=local|daytona)
 //   LOCAL=1 npm run run [-- <folder>]    (everything local, no keys needed; default boots target-app)
 import { createServer } from 'node:http';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { BoardStore, newBoard, type Attack, type AttackId, type QwenApi, type NosanaJudge, type PlannerTool } from './board.js';
+import { renderReport } from './report.js';
 import { daytonaRunner, localRunner, type Runner } from './runner.js';
 import { RACE, SCOUT, ENUM } from './agents/scripts.js';
 import { parseArgs, confirmScope } from './cli.js';
@@ -38,6 +39,7 @@ createServer((req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Cache-Control', 'no-store');
   if (req.url?.startsWith('/board')) { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(B)); }
+  else if (req.url?.startsWith('/report')) { res.setHeader('content-type', 'text/html'); res.end(renderReport(B)); }
   else if (req.url === '/' || req.url?.startsWith('/?')) { res.setHeader('content-type', 'text/html'); res.end(readFileSync(new URL('./board-view.html', import.meta.url))); }
   else { res.statusCode = 404; res.end('GET /board'); }
 }).listen(port, () => console.log(`board view http://localhost:${port}/  ·  JSON http://localhost:${port}/board`));
@@ -250,6 +252,8 @@ try {
   store.log('orchestrator', `${e instanceof BootError ? "CAN'T BOOT" : 'ERROR'}: ${msg}`);
 } finally {
   if (process.env.KEEP !== '1') await r.teardown();
-  console.log(`done. board: runs/${B.runId}/board.json (still served on :${port}, Ctrl-C to exit)`);
+  try { writeFileSync(`runs/${B.runId}/report.html`, renderReport(B)); } catch {}
+  console.log(`done. board: runs/${B.runId}/board.json · report: runs/${B.runId}/report.html`);
+  console.log(`served on :${port} — board http://localhost:${port}/ · report http://localhost:${port}/report`);
   if (process.env.EXIT === '1') process.exit(0);
 }
