@@ -231,9 +231,18 @@ export function detectStack(tree: Tree, opts: { subdir?: string; port?: number }
     if (!readsPort && fixed) { port = Number(fixed); notes.push(`server listens on hard-coded port ${port}`); }
   }
 
+  // Ready check: the app's own health or ping route when it has one. Its home page may need a
+  // front-end build that a source checkout does not have, and then answers 500 on a server that is up.
+  let health = cfg.health;
+  if (!health) {
+    const src = Object.entries(tree.contents).filter(([f]) => (!dir || f.startsWith(dir + '/')) && /\.(m|c)?[jt]s$/.test(f) && !/\.(test|spec)\.[cm]?[jt]s$/.test(f)).map(([, c]) => c);
+    health = src.map((c) => c.match(/\.get\(\s*['"`]((?:\/api)?(?:\/v\d+)?\/(?:health|healthz|healthcheck|ping|readyz?))['"`]/)?.[1]).find(Boolean);
+    if (health) notes.push(`ready check on ${health}`);
+  }
+
   return {
     dir, pm, framework, install, setup, build, start, port,
-    health: cfg.health ?? '/',
+    health: health ?? '/',
     env: { ...(build ? { NODE_ENV: 'production' } : {}), ...extra, ...(framework === 'svelte' ? { ORIGIN: `http://localhost:${port}` } : {}), ...(cfg.env ?? {}), PORT: String(port) },
     config: cfg, notes,
   };

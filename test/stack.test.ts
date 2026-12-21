@@ -102,3 +102,12 @@ test('monorepo: workspace packages the app imports from dist are built first, de
   assert.deepEqual(s.setup, ['cd ../crypto && pnpm run build', 'cd ../lib && pnpm run build']);
   assert.match(s.notes.join(' '), /built workspace packages first: @x\/crypto, @x\/lib/);
 });
+
+test('ready check uses the app\'s own ping route when it has one', () => {
+  const s = detectStack(tree({
+    'package.json': pkg({ scripts: { start: 'node server.js' }, dependencies: { hono: '4' } }),
+    'server.js': "app.get('/api/ping', (c) => c.json({ ok: 1 })); serve({ port: Number(process.env.PORT) })",
+    'server.test.js': "app.get('/healthz', h)",
+  }));
+  assert.equal(s.health, '/api/ping');
+});
