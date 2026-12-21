@@ -38,6 +38,8 @@ Orchestrator (src/orchestrator.ts)  ──  findings board (src/board.ts) ──
    └─ Qwen max — reads handler + evidence → full fixed file → diff → applied in the sandbox → restart → re-run
          │
    Proof report (src/report.ts) — one self-contained HTML page: before→after, the diff, the re-run
+         │
+   Open PR (src/pr.ts, --open-pr) — the fix on a doom/fix-* branch, evidence in the description
 ```
 
 - **Agents never talk to each other.** They return results to the orchestrator, which is the only writer of the board.
@@ -110,6 +112,18 @@ npm run report -- runs/<id>/board.json --out report.html
 ```
 
 While a run's board is served, the same report is at `http://localhost:4000/report`.
+
+### Open a pull request with the fix
+
+Doom can push the fixes it proved to a branch and open a PR on the repo, with the before→after evidence in the description:
+
+```bash
+npm run demo -- https://github.com/you/app --authorized --open-pr       # as part of a run
+npm run open-pr -- runs/<id>/board.json --open-pr                        # from a finished run
+npm run open-pr -- runs/<id>/board.json --dry-run                        # clone + apply locally, never push
+```
+
+Opening a PR writes to your repo, so it happens only with `--open-pr`; without it the command does a dry run. It clones the repo fresh, applies each proven fix on a `doom/fix-*` branch, and opens the PR with `gh` (uses your GitHub login). Only fixes Qwen actually wrote and that re-ran green are included — the reference fallback used by Doom's own fixture is never pushed. If a diff no longer applies to the current commit, that file is skipped and reported.
 
 ### Safety
 

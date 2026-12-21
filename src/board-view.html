@@ -100,7 +100,8 @@ function render(b) {
     $('app').innerHTML = `<b>${esc(app.framework)}</b> · ${esc(app.pm)} · <b>${esc(app.start)}</b> on :${app.port}`
       + (app.commit ? ` · commit ${esc(app.commit.slice(0, 7))}` : '') + (app.ref ? ` · ${esc(app.ref)}` : '')
       + ` · <span class="egress-${app.egress}">${eg}</span>`
-      + (app.notes?.length ? ` · ${esc(app.notes.join('; '))}` : '');
+      + (app.notes?.length ? ` · ${esc(app.notes.join('; '))}` : '')
+      + (b.pullRequest ? ` · <a href="${esc(b.pullRequest.url || '#')}" style="color:var(--brand2)">PR ${esc(b.pullRequest.branch)}</a>` : '');
   } else $('app').innerHTML = '';
   const routes = app?.routes || [];
   $('routesbox').hidden = !routes.length;
