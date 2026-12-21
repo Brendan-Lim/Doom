@@ -74,6 +74,24 @@ function findingRow(f: Finding) {
   return `<li><span class="sev ${esc(f.severity)}">${esc(f.severity)}</span> <b>${esc(f.title)}</b><div class="sub">${esc(f.agent)} · ${ev.slice(0, 220)}</div></li>`;
 }
 
+/** Compact Markdown summary for CI step summaries and logs. */
+export function markdownSummary(b: Board): string {
+  const v = verdictLine(b);
+  const rows = byAttack(b).map((g) => {
+    const fixed = g.first.verdict === 'red' && g.last.verdict === 'green';
+    const icon = g.last.verdict === 'green' ? (fixed ? '✅ fixed' : '✅') : '❌';
+    return `| ${TITLE[g.id] ?? g.id} | ${g.first.observed ?? '—'} | ${g.last.observed ?? '—'} | ${g.last.expected} | ${icon} |`;
+  });
+  const out = [
+    `### Doom — ${v.text}`, '',
+    `Target: \`${b.repo}\`${b.app?.commit ? ` @ \`${b.app.commit.slice(0, 7)}\`` : ''}`, '',
+    '| Bug | Before | After | Expected | Result |', '|---|---|---|---|---|', ...rows,
+  ];
+  if (b.error) out.push('', `> ⚠️ ${b.error}`);
+  if (b.pullRequest?.url) out.push('', `Fix PR: ${b.pullRequest.url}`);
+  return out.join('\n') + '\n';
+}
+
 export function renderReport(b: Board): string {
   const v = verdictLine(b);
   const groups = byAttack(b);
