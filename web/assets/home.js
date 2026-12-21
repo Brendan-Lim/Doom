@@ -8,7 +8,12 @@ const api = local ? await get("api/health") : null, saved = (await get("runs/ind
 const name = (v) => v.trim().replace(/^git@github\.com:/, "").replace(/^(https?:\/\/)?(www\.)?github\.com\//i, "").replace(/(\.git)?\/*$/, "").split("/").slice(0, 2).join("/").toLowerCase();
 
 const say = (html) => { $("pitch").innerHTML = html; document.querySelector(".side").classList.add("msg"); };
-if (api?.live) $("foot").textContent = "Live runs use your own Daytona and Qwen keys.";
+// On the computer Doom runs on, paste any repo; everywhere else, pick one of the recorded runs.
+if (api?.live) {
+  $("foot").textContent = "Live runs use your own Daytona and Qwen keys.";
+  $("pick").hidden = true; $("go").hidden = false;
+  $("pitch").textContent = "Paste a repo. Doom learns what your app does, sends 54 users at it in the same instant, and fixes what breaks.";
+}
 $("go").onsubmit = async (e) => {
   e.preventDefault(); const v = $("r").value, btn = e.target.querySelector("button");
   const known = saved.find((x) => name(x.repo) === name(v));
