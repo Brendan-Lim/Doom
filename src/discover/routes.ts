@@ -306,7 +306,9 @@ function nextRoutes(tree: Tree): Route[] {
 
 /** Routes declared inside the app folder `dir` ('' = whole repo). */
 export function discoverRoutes(tree: Tree, dir = ''): Route[] {
-  const inDir = (f: string) => !dir || f.startsWith(dir + '/');
+  // Test files declare routes of their own (app.get('/api/test')) that the running app never serves.
+  const isTest = (f: string) => /\.(test|spec)\.[cm]?[jt]sx?$/.test(f) || /(^|\/)(__tests__|tests?|e2e)\//.test(f.slice(dir ? dir.length + 1 : 0));
+  const inDir = (f: string) => (!dir || f.startsWith(dir + '/')) && !isTest(f);
   const scoped: Tree = { files: tree.files.filter(inDir), contents: Object.fromEntries(Object.entries(tree.contents).filter(([f]) => inDir(f))) };
   const seen = new Set<string>();
   return [...expressRoutes(scoped), ...nextRoutes(scoped), ...svelteRoutes(scoped)].filter((r) => {

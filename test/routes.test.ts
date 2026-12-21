@@ -84,3 +84,13 @@ test('a recipe path with a hole is matched to the parameter route, not to a fixe
   const d = readDraft({ title: 'Every click counted', attack: 'limit', recipe: { setup: [{ method: 'GET', path: '/login', save: { code: 'c' } }], fire: { method: 'GET', path: '/{{code}}' }, check: { by: 'responses' }, max: 1 } }, routes);
   assert.equal(d.route, 'GET /:id');
 });
+
+test('routes declared in test files are not routes of the app', () => {
+  const files = {
+    'src/server.ts': "app.get('/api/ping', (c) => c.text('ok'))",
+    'src/auth.middleware.test.ts': "app.get('/api/test', (c) => c.text('x'))",
+    'tests/e2e.js': "app.post('/api/fake', h)",
+  };
+  const routes = discoverRoutes({ files: Object.keys(files), contents: files });
+  assert.deepEqual(routes.map((r) => r.path), ['/api/ping']);
+});
