@@ -10,6 +10,7 @@ import { daytonaRunner, localRunner, type Runner } from './runner.js';
 import { RACE, SCOUT, ENUM } from './agents/scripts.js';
 import { parseArgs, confirmScope } from './cli.js';
 import { BootError } from './discover/stack.js';
+import { discover, type Discovery } from './discover/index.js';
 
 const fail = (e: any): never => { console.error(e.message ?? e); process.exit(2); };
 const opts = (() => { try { return parseArgs(process.argv.slice(2)); } catch (e) { return fail(e); } })();
@@ -47,7 +48,18 @@ const truth = async () => { try { return await (await fetch(`${r.url}/api/_truth
 const reset = async () => { try { await fetch(`${r.url}/api/_reset`, { method: 'POST', headers: r.token ? { 'X-Daytona-Preview-Token': r.token } : {} }); } catch {} };
 
 let voucher = 'XMAS50';
+let disco: Discovery = discover(undefined, undefined);   // filled in scout()
 const lastDiff: Partial<Record<AttackId, string>> = {};
+// Route each attack patches: the handler file discovery found, else the fixture handler.
+const handlerFile = (id: AttackId) => {
+  const probe = id === 'enum-idor' ? 'enum' : id === 'lost-writes' ? 'lost-write' : 'race';
+  return disco.target(probe)?.route.handler?.file ?? HANDLER;
+};
+// Mark a discovered route as tested by an attack, so the board can show which routes were hit.
+const markTargeted = (route: { method: string; path: string }, id: AttackId) => {
+  const info = B.app?.routes?.find((x) => x.method === route.method && x.path === route.path);
+  if (info) { info.targetedBy = id; store.save(); }
+};
 
 async function scout() {
   store.set({ status: 'scouting' });
@@ -73,6 +85,20 @@ async function scout() {
     if (f.kind === 'voucher_code' && typeof f.evidence.value === 'string') voucher = f.evidence.value;
     store.log('scout', `${full.id}: ${full.title}`);
   }
+  // Static route discovery from the source tree (any repo): ranked endpoints the attacks target.
+  disco = discover(r.tree, r.stack);
+  if (disco.routeInfos.length) {
+    store.set({ app: { ...B.app!, routes: disco.routeInfos } });
+    const top = disco.ranked.slice(0, 5).map((x) => `${x.route.method} ${x.route.path} [${x.probes.join(',')}]`).join(' · ');
+    store.log('scout', `${disco.routeInfos.length} routes discovered; top: ${top}`);
+    for (const rr of disco.ranked.slice(0, 6)) {
+      const kind = rr.probes.includes('enum') ? 'broken_access' : rr.probes.includes('race') ? 'race_condition' : 'lost_write';
+      store.addFinding({ agent: 'scout', kind, severity: rr.score >= 7 ? 'high' : 'medium',
+        title: `${rr.route.method} ${rr.route.path}: ${rr.reasons[0] ?? rr.probes.join('/')}`,
+        evidence: { route: `${rr.route.method} ${rr.route.path}`, handler: rr.route.handler ? `${rr.route.handler.file}:${rr.route.handler.line}` : undefined, probes: rr.probes, score: rr.score, reasons: rr.reasons },
+        sandboxId: h.id, consumes: [] });
+    }
+  }
 }
 
 async function race(): Promise<Attack> {
@@ -83,11 +109,17 @@ async function race(): Promise<Attack> {
   store.upsertAttack(a);
   const hs = await r.workers(ATTACKERS, 'attacker');
   hs.forEach((h) => store.setSandbox({ id: h.id, role: 'attacker', state: 'firing' }));
+  const tgt = disco.target('race', { code: voucher });
+  const apiPath = tgt?.plan.path ?? '/api/vouchers/redeem';
+  if (tgt) markTargeted(tgt.route, a.id);
+  // Known body shape for the voucher route; otherwise the body discovery synthesised from the handler.
+  const bodyTemplate = tgt && !/voucher|redeem/i.test(apiPath) && tgt.plan.body
+    ? JSON.stringify(tgt.plan.body)
+    : JSON.stringify({ code: voucher, userId: '{{i}}' }).replace('"{{i}}"', '{{i}}');
   const startAt = Date.now() + Number(process.env.SYNC_MS || 3000);
-  store.log('race', `${hs.length} attackers × ${PER} requests, firing at ${new Date(startAt).toISOString()} with voucher ${voucher}`);
+  store.log('race', `${hs.length} attackers × ${PER} requests at ${apiPath}, firing at ${new Date(startAt).toISOString()}`);
   const outs = await r.run<{ statuses: number[] }>(hs, RACE, (i) => env({
-    START_AT: String(startAt), N: String(PER), IDX: String(i), API_PATH: '/api/vouchers/redeem',
-    BODY: JSON.stringify({ code: voucher, userId: '{{i}}' }).replace('"{{i}}"', '{{i}}'),
+    START_AT: String(startAt), N: String(PER), IDX: String(i), API_PATH: apiPath, BODY: bodyTemplate,
   }));
   hs.forEach((h) => store.setSandbox({ id: h.id, role: 'attacker', state: 'done' }));
   const errs = outs.filter((o) => 'error' in o) as { error: string }[];
@@ -110,7 +142,10 @@ async function enumerate(): Promise<Attack> {
   const a: Attack = { id: 'enum-idor', incident: 'optus-2022', round: B.round, verdict: 'running', expected: 0, observed: null, findingIds: [], patch: null };
   store.upsertAttack(a);
   const [h] = await r.workers(1, 'attacker');
-  const [out] = await r.run<{ hits: { id: number; body: string }[] }>([h], ENUM, () => env({ ROUTE: '/api/users/:id', FROM: '1', TO: '40' }));
+  const etgt = disco.target('enum');
+  const route = etgt?.route.path ?? '/api/users/:id';
+  if (etgt) markTargeted(etgt.route, a.id);
+  const [out] = await r.run<{ hits: { id: number; body: string }[] }>([h], ENUM, () => env({ ROUTE: route, FROM: '1', TO: '40' }));
   const hits = 'hits' in out ? out.hits : [];
   let fields: string[] = [];
   if (hits.length && nosana) {
@@ -128,13 +163,14 @@ async function enumerate(): Promise<Attack> {
 
 async function patch(a: Attack) {
   store.set({ status: 'patching' });
-  const src = await r.readFile(HANDLER);
+  const file = handlerFile(a.id);
+  const src = await r.readFile(file);
   for (let attempt = 1; attempt <= 3; attempt++) {
     if (qwen && attempt <= 2) {
       try {
-        const { diff } = await qwen.patch(HANDLER, src, { attack: a, previousDiff: lastDiff[a.id] });
+        const { diff } = await qwen.patch(file, src, { attack: a, previousDiff: lastDiff[a.id] });
         lastDiff[a.id] = diff;
-        a.patch = { file: HANDLER, diff, source: 'qwen', attempt, status: 'pending' }; store.upsertAttack(a);
+        a.patch = { file, diff, source: 'qwen', attempt, status: 'pending' }; store.upsertAttack(a);
         await r.applyDiff(diff);
         a.patch.status = 'applied'; store.upsertAttack(a); store.log('patch', `qwen patch #${attempt} applied`);
         return;
@@ -144,11 +180,16 @@ async function patch(a: Attack) {
         continue;
       }
     }
-    // Last resort: reference fix shipped with the fixture. Labelled honestly on the board.
-    const ref = readFileSync(new URL('../target-app/fixed/handlers.js', import.meta.url), 'utf8');
-    await r.writeFile(HANDLER, ref); await r.restart();
-    a.patch = { file: HANDLER, diff: '(reference fix: target-app/fixed/handlers.js)', source: 'reference', attempt, status: 'applied' }; store.upsertAttack(a);
-    store.log('patch', 'applied reference fix (fallback)');
+    // Last resort: the reference fix shipped with Doom's own fixture. Only applies to that file.
+    if (file === HANDLER) {
+      const ref = readFileSync(new URL('../target-app/fixed/handlers.js', import.meta.url), 'utf8');
+      await r.writeFile(HANDLER, ref); await r.restart();
+      a.patch = { file: HANDLER, diff: '(reference fix: target-app/fixed/handlers.js)', source: 'reference', attempt, status: 'applied' }; store.upsertAttack(a);
+      store.log('patch', 'applied reference fix (fallback)');
+    } else {
+      a.patch = { file, diff: lastDiff[a.id] ?? '(no working patch)', source: 'qwen', attempt, status: 'failed' }; store.upsertAttack(a);
+      store.log('patch', `no working patch for ${file}; left as a proven, unfixed finding`);
+    }
     return;
   }
 }
@@ -160,7 +201,12 @@ async function plan(): Promise<{ tool: PlannerTool; attackId?: AttackId; reason:
   if (B.findings.length && ranNow('race-voucher') && !ranNow('enum-idor'))
     return { tool: 'launch_enum', reason: 'coverage rule: records check runs every round (target-app/src/handlers.js getUser)' };
   if (qwen) {
-    try { return await qwen.plan(B, { [HANDLER]: await r.readFile(HANDLER) }); }
+    try {
+      const files = [...new Set(B.attacks.filter((x) => x.round === B.round).map((x) => handlerFile(x.id)).concat(handlerFile('race-voucher')))];
+      const sources: Record<string, string> = {};
+      for (const f of files) try { sources[f] = await r.readFile(f); } catch {}
+      return await qwen.plan(B, sources);
+    }
     catch (e: any) { store.log('planner', `qwen.plan failed, fallback: ${e.message?.slice(0, 120)}`); }
   }
   const ran = (id: AttackId) => B.attacks.some((x) => x.id === id && x.round === B.round);

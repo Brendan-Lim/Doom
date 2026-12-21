@@ -1,0 +1,53 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { discoverRoutes, blockEnd } from '../src/discover/routes.js';
+import type { Tree } from '../src/discover/stack.js';
+
+const t = (contents: Record<string, string>): Tree => ({ files: Object.keys(contents), contents });
+const read = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+
+test('fixture: four routes, handlers resolved through `h = await import(...)`', () => {
+  const tree = t({
+    'target-app/server.js': read('target-app/server.js'),
+    'target-app/src/handlers.js': read('target-app/src/handlers.js'),
+    'target-app/fixed/handlers.js': read('target-app/fixed/handlers.js'),
+    'target-app/public/app.js': read('target-app/public/app.js'),
+  });
+  const rs = discoverRoutes(tree, 'target-app');
+  const redeem = rs.find((r) => r.path === '/api/vouchers/redeem')!;
+  assert.equal(redeem.method, 'POST');
+  assert.equal(redeem.handler?.file, 'target-app/src/handlers.js');
+  assert.equal(redeem.handler?.name, 'redeemVoucher');
+  assert.match(redeem.handler!.code, /UPDATE vouchers SET used = 1/);
+  assert.ok(rs.some((r) => r.method === 'GET' && r.path === '/api/users/:id' && r.handler?.name === 'getUser'));
+  assert.ok(!rs.some((r) => r.file.includes('public/')), 'client fetch calls are not routes');
+});
+
+test('express router mounted with a prefix, inline handlers', () => {
+  const rs = discoverRoutes(t({
+    'server.js': "import shop from './routes/shop.js';\nconst app = express();\napp.use('/api', shop);\napp.get('/health', (q, r) => { r.send('ok'); });",
+    'routes/shop.js': "const r = express.Router();\nr.post('/tickets/:eventId/buy', requireJson, async (req, res) => {\n  const e = db.get();\n  if (e.stock <= 0) return res.status(409).end();\n});\nexport default r;",
+  }));
+  const buy = rs.find((r) => r.path === '/api/tickets/:eventId/buy')!;
+  assert.equal(buy.file, 'routes/shop.js');
+  assert.equal(buy.line, 2);
+  assert.match(buy.handler!.code, /stock <= 0/);
+  assert.ok(rs.some((r) => r.path === '/health'));
+});
+
+test('Next.js app router and pages/api', () => {
+  const rs = discoverRoutes(t({
+    'src/app/api/coupons/[code]/redeem/route.ts': 'export async function POST(req: Request, { params }) {\n  return Response.json({ ok: true });\n}',
+    'app/(shop)/api/orders/route.ts': 'export const GET = async () => { return Response.json([]) }',
+    'pages/api/users/[id].ts': "export default async function handler(req, res) {\n  if (req.method === 'GET') { res.json({}) }\n}",
+  }));
+  assert.ok(rs.some((r) => r.method === 'POST' && r.path === '/api/coupons/:code/redeem' && r.handler?.code.includes('Response.json')));
+  assert.ok(rs.some((r) => r.method === 'GET' && r.path === '/api/orders'));
+  assert.ok(rs.some((r) => r.method === 'GET' && r.path === '/api/users/:id'));
+});
+
+test('blockEnd skips braces inside strings, templates and comments', () => {
+  const src = 'function f() { const s = "}"; const t = `${1}}`; // }\n /* } */ return 1; } tail';
+  assert.equal(src.slice(0, blockEnd(src, 0)).endsWith('return 1; }'), true);
+});

@@ -32,12 +32,14 @@ GitHub repo URL
 Orchestrator (src/orchestrator.ts)  ──  findings board (src/board.ts) ── live view at :4000/
    ├─ Daytona: TARGET sandbox — clone, npm install, npm start, preview URL   (src/sponsors/daytona.ts)
    ├─ Scout — fetch the JS bundle → Qwen flash → findings (voucher code, ID pattern, admin route)
+   ├─ Route discovery — read the repo source → endpoints ranked by concurrency/authz risk → attack targets   (src/discover/)
    ├─ Race swarm — 9 workers × 6 POSTs, all fired at the same START_AT       (src/agents/scripts.ts)
    ├─ Enumerator — walks /api/users/:id; Nosana judge checks the responses for PII
    └─ Qwen max — reads handler + evidence → full fixed file → diff → applied in the sandbox → restart → re-run
 ```
 
 - **Agents never talk to each other.** They return results to the orchestrator, which is the only writer of the board.
+- **Route discovery is static and generic.** Doom reads the repo's source (never runs it to find routes) and lists the HTTP endpoints — Express/Fastify/Koa/Hono calls with router prefixes, and Next.js `app/` and `pages/api` routes — then ranks each by how much a test would tell us: a once-only write (`redeem`, `checkout`, `vote`) is a race target, a GET of a record by id with no auth is an enumeration target, a shared-resource save is a lost-write target. The attacks fire at the top-ranked routes and the patch edits their handler file. On the fixture this resolves to the same three routes, shown on the board.
 - **The planner is Qwen.** After each step it gets the board and picks one tool (`launch_scout`, `launch_race`, `launch_enum`, `propose_patch`, `done`), with a reason that cites `file:line`. Its decisions are shown live.
 - **Patch loop with recovery.** If the re-run is still red (including "over-fixed": 0 redemptions), the evidence and the previous diff go back to Qwen. After 2 failed Qwen attempts the orchestrator applies the reference fix in `target-app/fixed/` and labels it as such on the board.
 
@@ -108,6 +110,8 @@ Override any of this with a `doom.json` in the repo root or the app folder:
 - Node.js apps only. Boot detection is unit-tested across Express, Next.js, Fastify, Prisma and monorepo layouts; the end-to-end attack runs are on Express + SQLite.
 - Dependency install scripts run before the egress block. They run inside the sandbox, but they do have network access at that point.
 - The Qwen planner decides which checks to run, so some runs skip the records check in round 1.
+- Route discovery is static regex/AST heuristics, not a full parser: dynamically mounted routers and non-literal paths can be missed. The request body for a discovered route is synthesised from the handler's `req.body`/schema usage; complex bodies may need a `doom.json` hint.
+- The race/lost-write verdict uses the fixture's `/api/_truth` endpoint; on a repo without it, Doom falls back to counting successful responses. Reading the verdict straight from the app's database is the next step.
 - The Nosana judge uses the managed Nosana inference endpoint unless `NOSANA_JUDGE_URL` points at a self-hosted job.
 - `target-app/` is a deliberately vulnerable test fixture. Run it only in a sandbox.
 

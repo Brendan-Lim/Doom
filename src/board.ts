@@ -58,11 +58,19 @@ export interface SandboxInfo {
   previewUrl?: string;
 }
 
+export interface RouteInfo {    // a discovered endpoint and why it's worth testing (src/discover)
+  method: string; path: string;
+  handlerFile?: string; handlerLine?: number;
+  score: number; probes: string[]; reasons: string[];
+  targetedBy?: AttackId;        // the attack that ran against it, if any
+}
+
 export interface AppInfo {     // how Doom booted the target (src/discover/stack.ts)
   dir: string; framework: string; pm: string; start: string; port: number;
   commit?: string; ref?: string;
   egress: 'blocked' | 'restricted' | 'open';
   notes: string[];
+  routes?: RouteInfo[];        // ranked, highest risk first
 }
 
 export interface Board {
