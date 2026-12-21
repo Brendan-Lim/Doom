@@ -58,9 +58,18 @@ export interface SandboxInfo {
   previewUrl?: string;
 }
 
+export interface AppInfo {     // how Doom booted the target (src/discover/stack.ts)
+  dir: string; framework: string; pm: string; start: string; port: number;
+  commit?: string; ref?: string;
+  egress: 'blocked' | 'restricted' | 'open';
+  notes: string[];
+}
+
 export interface Board {
   runId: string;
   repo: string;
+  scope?: { basis: 'fixture' | 'flag' | 'prompt'; at: string }; // who confirmed the repo may be tested
+  app?: AppInfo;
   baseUrl: string | null;     // target preview URL
   round: number;
   status: 'booting' | 'scouting' | 'attacking' | 'patching' | 'done' | 'error';

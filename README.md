@@ -65,14 +65,48 @@ cp .env.example .env.local   # DAYTONA_API_KEY, QWEN_API_KEY, NOSANA_API_KEY
 npm run local                         # everything on this machine, no Daytona needed
 npm run prewarm                       # boot a Daytona target, prints TARGET_ID (~70 s)
 TARGET_ID=<id> npm run demo           # red → Qwen patch → green on Daytona (~40 s)
+npm test                              # unit tests
 ```
 
 Open http://localhost:4000/ for the live board (`/board` returns the JSON).
 
+### Test your own repo
+
+```bash
+npm run demo -- https://github.com/you/your-app --authorized              # default branch
+npm run demo -- https://github.com/you/your-app --ref feat/checkout       # a branch, tag or commit sha
+npm run demo -- https://github.com/you/monorepo --subdir apps/api         # app in a subfolder
+LOCAL=1 npm run run -- ../your-app --authorized                           # a folder on this machine
+```
+
+Doom reads the repo and decides how to boot it ([src/discover/stack.ts](src/discover/stack.ts)):
+
+- **App folder:** the `package.json` with a `start` or `dev` script and a server framework (Express, Next.js, Fastify, Nest, Koa, Hono). Monorepos work.
+- **Package manager:** from the lockfile (npm, pnpm, yarn, bun).
+- **Setup:** copies `.env.example` to `.env`. For Prisma, runs `prisma generate` and then `migrate deploy` (or `db push`), plus the seed script if there is one.
+- **Build and start:** runs `build` before `start` for Next.js, Nest and apps that start from `dist/`. Passes `PORT`, or uses the port the server hard-codes.
+- **Up:** the app counts as up when it answers on `/` (or the `health` path) with any status below 500.
+
+When a repo can't be booted (a Python app, a front end on Supabase, a failing build), the board says why instead of crashing.
+
+Override any of this with a `doom.json` in the repo root or the app folder:
+
+```json
+{ "dir": "apps/api", "start": "node dist/server.js", "build": "npm run build", "port": 8080,
+  "health": "/healthz", "env": { "DATABASE_URL": "file:./doom.db" }, "setup": ["npx prisma db push"] }
+```
+
+### Safety
+
+- **Scope gate.** Before anything boots, you confirm you own the repo or are authorized to test it (`--authorized`, `DOOM_AUTHORIZED=1`, or a y/N prompt). The answer is recorded on the board. Doom's own fixture needs no confirmation.
+- **Sandbox only.** Doom sends traffic only to its own copy of the app: the Daytona preview URL, or localhost for `LOCAL=1`. It never targets a deployed site.
+- **Untrusted code stays in the sandbox.** A pasted repo is cloned and run only inside Daytona, with no secrets mounted. Outbound network is blocked after `npm install` (or already restricted by the Daytona org policy; the board shows which). `LOCAL=1` refuses remote URLs.
+
 ## Limitations / not built yet
 
 - **Attack traffic comes from the orchestrator, not from separate sandboxes.** On Daytona Tier 1, a sandbox cannot reach another sandbox's preview URL (TLS reset, confirmed with a fresh default sandbox). The design supports one sandbox per attacker (`WORKERS=daytona`) once that traffic is allowed.
-- Only apps that boot with `npm start`; tested on Express + SQLite.
+- Node.js apps only. Boot detection is unit-tested across Express, Next.js, Fastify, Prisma and monorepo layouts; the end-to-end attack runs are on Express + SQLite.
+- Dependency install scripts run before the egress block. They run inside the sandbox, but they do have network access at that point.
 - The Qwen planner decides which checks to run, so some runs skip the records check in round 1.
 - The Nosana judge uses the managed Nosana inference endpoint unless `NOSANA_JUDGE_URL` points at a self-hosted job.
 - `target-app/` is a deliberately vulnerable test fixture. Run it only in a sandbox.

@@ -1,0 +1,77 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { detectStack, BootError, type Tree } from '../src/discover/stack.js';
+
+const tree = (contents: Record<string, string>, extra: string[] = []): Tree => ({ files: [...Object.keys(contents), ...extra], contents });
+const pkg = (p: object) => JSON.stringify(p);
+
+test('Doom repo: picks target-app over the root tool package', () => {
+  const s = detectStack(tree({
+    'package.json': pkg({ scripts: { run: 'tsx src/orchestrator.ts' }, dependencies: { '@daytona/sdk': '1' } }),
+    'target-app/package.json': pkg({ scripts: { start: 'node server.js' }, dependencies: { express: '4' } }),
+    'target-app/doom.json': pkg({ health: '/health', env: { DB_PATH: 'x.sqlite' } }),
+    'target-app/server.js': "app.listen(Number(process.env.PORT || 3000))",
+  }));
+  assert.equal(s.dir, 'target-app');
+  assert.equal(s.framework, 'express');
+  assert.equal(s.start, 'npm start');
+  assert.equal(s.health, '/health');
+  assert.equal(s.env.DB_PATH, 'x.sqlite');
+  assert.equal(s.port, 3000);
+  assert.equal(s.build, undefined);
+});
+
+test('Next.js with pnpm: builds before start, production env', () => {
+  const s = detectStack(tree({
+    'package.json': pkg({ scripts: { dev: 'next dev', build: 'next build', start: 'next start' }, dependencies: { next: '15', react: '19' } }),
+  }, ['pnpm-lock.yaml']));
+  assert.equal(s.pm, 'pnpm');
+  assert.equal(s.framework, 'next');
+  assert.equal(s.build, 'pnpm run build');
+  assert.equal(s.start, 'pnpm run start');
+  assert.equal(s.env.NODE_ENV, 'production');
+});
+
+test('Prisma app: generate + db push, seed, and .env from .env.example', () => {
+  const s = detectStack(tree({
+    'package.json': pkg({ scripts: { start: 'node index.js' }, dependencies: { express: '4', '@prisma/client': '5' }, devDependencies: { prisma: '5' }, prisma: { seed: 'node seed.js' } }),
+    'prisma/schema.prisma': 'datasource db { provider = "sqlite" url = env("DATABASE_URL") }',
+    '.env.example': 'DATABASE_URL="file:./dev.db"',
+  }));
+  assert.deepEqual(s.setup, ['cp .env.example .env', 'npx prisma generate', 'npx prisma db push --skip-generate', 'npx prisma db seed']);
+});
+
+test('hard-coded port is detected when the server ignores PORT', () => {
+  const s = detectStack(tree({
+    'package.json': pkg({ scripts: { start: 'node server.js' }, dependencies: { express: '4' } }),
+    'server.js': 'app.listen(8080, () => {})',
+  }));
+  assert.equal(s.port, 8080);
+  assert.equal(s.env.PORT, '8080');
+});
+
+test('only "dev" script: uses it and says so', () => {
+  const s = detectStack(tree({ 'package.json': pkg({ scripts: { dev: 'node --watch server.js' }, dependencies: { fastify: '5' } }) }, ['yarn.lock']));
+  assert.equal(s.start, 'yarn run dev');
+  assert.equal(s.framework, 'fastify');
+  assert.ok(s.notes.some((n) => n.includes('dev')));
+});
+
+test('front end on Supabase: clear BootError', () => {
+  assert.throws(() => detectStack(tree({
+    'package.json': pkg({ scripts: { dev: 'vite', build: 'vite build' }, dependencies: { react: '19', '@supabase/supabase-js': '2' }, devDependencies: { vite: '6' } }),
+  })), (e: any) => e instanceof BootError && /hosted backend/.test(e.message) && /supabase/.test(e.message));
+});
+
+test('Python repo: clear BootError', () => {
+  assert.throws(() => detectStack(tree({ 'requirements.txt': 'flask' })), /Python app/);
+});
+
+test('subdir override wins and must exist', () => {
+  const t = tree({
+    'package.json': pkg({ scripts: { start: 'node a.js' }, dependencies: { express: '4' } }),
+    'api/package.json': pkg({ scripts: { start: 'node b.js' }, dependencies: { koa: '2' } }),
+  });
+  assert.equal(detectStack(t, { subdir: 'api' }).framework, 'koa');
+  assert.throws(() => detectStack(t, { subdir: 'nope' }), BootError);
+});

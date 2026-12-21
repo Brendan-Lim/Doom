@@ -1,14 +1,20 @@
 // Orchestrator: the only writer of the board. Boots the target, runs agents,
 // asks the planner what to do next, applies patches, re-runs until green.
-//   npm run run -- <repo-url>            (Daytona target; WORKERS=local|daytona)
-//   LOCAL=1 npm run run                  (everything local, no keys needed)
+//   npm run demo -- <repo-url> [--authorized] [--ref <branch|sha>] [--subdir <dir>]
+//                                        (Daytona target; WORKERS=local|daytona)
+//   LOCAL=1 npm run run [-- <folder>]    (everything local, no keys needed; default boots target-app)
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { BoardStore, newBoard, type Attack, type AttackId, type QwenApi, type NosanaJudge, type PlannerTool } from './board.js';
 import { daytonaRunner, localRunner, type Runner } from './runner.js';
 import { RACE, SCOUT, ENUM } from './agents/scripts.js';
+import { parseArgs, confirmScope } from './cli.js';
+import { BootError } from './discover/stack.js';
 
-const repo = process.argv.find((a) => a.startsWith('http')) || 'https://github.com/Brendan-Lim/Doom';
+const fail = (e: any): never => { console.error(e.message ?? e); process.exit(2); };
+const opts = (() => { try { return parseArgs(process.argv.slice(2)); } catch (e) { return fail(e); } })();
+const scope = await confirmScope(opts).catch(fail);
+const repo = opts.repo;
 const ATTACKERS = Number(process.env.ATTACKERS || 9);
 const PER = Number(process.env.PER_SANDBOX || 6);
 const MAX_ROUNDS = Number(process.env.MAX_ROUNDS || 3);
@@ -23,6 +29,7 @@ const nosana = await load<NosanaJudge>('./sponsors/nosana.js', 'nosana');
 
 const store = new BoardStore(newBoard(repo));
 const B = store.board;
+store.set({ scope: { basis: scope.basis, at: scope.at } });
 
 // GET /board for the dashboard.
 const port = Number(process.env.BOARD_PORT || 4000);
@@ -34,7 +41,7 @@ createServer((req, res) => {
   else { res.statusCode = 404; res.end('GET /board'); }
 }).listen(port, () => console.log(`board view http://localhost:${port}/  ·  JSON http://localhost:${port}/board`));
 
-const r: Runner = process.env.LOCAL === '1' ? localRunner() : daytonaRunner();
+const r: Runner = opts.local ? localRunner() : daytonaRunner();
 const env = (extra: Record<string, string> = {}) => ({ URL: r.url, TOKEN: r.token ?? '', ...extra });
 const truth = async () => { try { return await (await fetch(`${r.url}/api/_truth`, { headers: r.token ? { 'X-Daytona-Preview-Token': r.token } : {} })).json(); } catch { return null; } };
 const reset = async () => { try { await fetch(`${r.url}/api/_reset`, { method: 'POST', headers: r.token ? { 'X-Daytona-Preview-Token': r.token } : {} }); } catch {} };
@@ -165,11 +172,12 @@ async function plan(): Promise<{ tool: PlannerTool; attackId?: AttackId; reason:
 }
 
 try {
-  store.log('orchestrator', `booting ${r.kind} target for ${repo}`);
-  await r.boot(repo);
+  store.log('orchestrator', `booting ${r.kind} target for ${repo}${opts.ref ? ` @ ${opts.ref}` : ''} (scope: ${scope.basis})`);
+  await r.boot(repo, { ref: opts.ref, subdir: opts.subdir, log: (m) => store.log('orchestrator', m) });
+  const s = r.stack!;
+  store.set({ baseUrl: r.url, app: { dir: s.dir, framework: s.framework, pm: s.pm, start: s.start, port: s.port, commit: r.commit, ref: opts.ref, egress: r.egress ?? 'open', notes: s.notes } });
   store.setSandbox({ id: r.targetId, role: 'target', state: 'ready', previewUrl: r.url });
-  store.set({ baseUrl: r.url });
-  store.log('orchestrator', `target up at ${r.url}`);
+  store.log('orchestrator', `target up at ${r.url}${r.commit ? ` (commit ${r.commit.slice(0, 7)})` : ''}`);
   for (let step = 0; step < 20; step++) {
     const d = await plan();
     store.decide({ tool: d.tool, reason: d.reason });
@@ -191,8 +199,9 @@ try {
   }
   store.set({ status: 'done' });
 } catch (e: any) {
-  store.set({ status: 'error', error: String(e.message ?? e) });
-  store.log('orchestrator', `ERROR: ${e.message}`);
+  const msg = String(e.message ?? e);
+  store.set({ status: 'error', error: e instanceof BootError ? `Could not boot the app: ${msg}` : msg });
+  store.log('orchestrator', `${e instanceof BootError ? "CAN'T BOOT" : 'ERROR'}: ${msg}`);
 } finally {
   if (process.env.KEEP !== '1') await r.teardown();
   console.log(`done. board: runs/${B.runId}/board.json (still served on :${port}, Ctrl-C to exit)`);
