@@ -44,7 +44,7 @@ const RULES = `ATTACK METHODS (fixed, you only choose and fill them in)
   If the limit is per person (one vote each), the whole crowd must act as ONE person: log in once in "setup", leave "perUser" empty.
 - "keep-all": everybody adds or changes something DIFFERENT at the same time, and all of it must survive (comments, list items, counters, balances credited). Breaks if fewer writes survive than the app accepted. The check must count surviving writes (a COUNT, a list length, json_array_length, or a counter that goes up by 1 per request).
   Never use it for a plain "last save wins" field that is meant to be overwritten.
-- "private": one stranger who is NOT logged in asks for records number 1, 2, 3... using {{i}} in the path. Breaks if private fields come back. Only for data that is clearly personal or secret, never for public content. If login is a setting the owner can switch off (no PIN set, auth disabled in the config) and it is off here, that is the owner's choice: skip it. "setup" may create a record, "perUser" must be [].`;
+- "private": one stranger who is NOT logged in asks for records number 1, 2, 3... using {{i}} in the path. Breaks if private fields come back. Only for data that is clearly personal or secret, never for public content. If login is a setting the owner can switch off (no PIN set, auth disabled in the config) and it is off here, that is the owner's choice: skip it. This exception is for "private" only. "setup" may create a record, "perUser" must be [].`;
 
 const PICK = `HOW TO CHOOSE
 - Work out what this app promises its users, then find the promises its code cannot keep when many people act at once. Look for: a read and a later write with an await (or callback) between them; a count or stock checked in code instead of in the database; read-modify-write of a JSON file or a JSON column; find-then-create with no unique constraint; records served by id with no login check.
@@ -60,6 +60,10 @@ const CRAFT = `WRITING A RECIPE
 - Doom resets the app's data before every try, so ids from the seed data are stable. Prefer creating your own records in "setup" when the app has a route for it.
 - Keep to the way of doing the action described in "how": that is where the gap is.
 - For "limit" choose a small max (1 to 5) by creating the resource with that capacity when you can.`;
+
+const SETTINGS = `SETTINGS ARE YOURS TO SET
+- This is Doom's own private copy of the app, and Doom is its owner and admin. If the action needs a setting that is off here (public lists, guest access, a registry or invite-only mode, sign-up closed), turn it on in "setup" through the app's own admin or settings route, logged in as the first admin, exactly as a real owner would. That is how this promise is used in real installs, so it must be tested.
+- A setting that is off is never a reason to give up. Give up only when the code has no way at all to reach the path.`;
 
 export interface PlanInput {
   story?: AppStory; source: string; schema: string; routes: Route[]; ranked: RankedRoute[]; crowd: number; readme?: string;
@@ -138,6 +142,8 @@ ${RULES}
 
 ${CRAFT}
 
+${SETTINGS}
+
 ${FORMAT}
 
 ${context(o, source)}
@@ -160,6 +166,8 @@ export async function repairRecipe(ask: Ask, o: PlanInput, p: Draft, problem: st
 `This test recipe does not work yet, even with one person at a time. Fix the recipe, not the app.
 
 ${RULES}
+
+${SETTINGS}
 
 ${FORMAT}
 
