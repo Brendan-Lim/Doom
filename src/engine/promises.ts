@@ -58,11 +58,13 @@ const PICK = `HOW TO CHOOSE
 const CRAFT = `WRITING A RECIPE
 - It must work when ONE person runs it: correct fields, valid values, the right login, existing ids. Follow the validation rules in the code (lengths, formats, enums, dates in the future).
 - Doom resets the app's data before every try, so ids from the seed data are stable. Prefer creating your own records in "setup" when the app has a route for it.
+- Because of that reset, the records your "setup" creates get the same ids on every try: the next numbers after the seed data, in the order you create them. When no reply returns a new record's id (a form that only redirects), use that number instead of giving up.
 - Keep to the way of doing the action described in "how": that is where the gap is.
 - For "limit" choose a small max (1 to 5) by creating the resource with that capacity when you can.`;
 
 const SETTINGS = `SETTINGS ARE YOURS TO SET
 - This is Doom's own private copy of the app, and Doom is its owner and admin. If the action needs a setting that is off here (public lists, guest access, a registry or invite-only mode, sign-up closed), turn it on in "setup" through the app's own admin or settings route, logged in as the first admin, exactly as a real owner would. That is how this promise is used in real installs, so it must be tested.
+- Read the handler of every step in your recipe for the settings it checks before it says yes (for example: if (wantsPublic && !config.allowPublicLists) return fail(400)). Turn on every one of them, in the same group or scope the step uses. A settings request that leaves out the one setting the step needs does nothing.
 - A setting that is off is never a reason to give up. Give up only when the code has no way at all to reach the path.`;
 
 export interface PlanInput {
