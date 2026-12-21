@@ -9,7 +9,7 @@ import { join, relative } from 'node:path';
 const ROOT = process.env.ROOT || '.';
 const OUT = process.env.OUT || '';
 const SKIP = new Set(['node_modules', '.git', '.next', 'dist', 'build', 'out', 'coverage', '.turbo', '.vercel', '.cache', '.svelte-kit', '.output']);
-const READ = /(^|\\/)(package\\.json|doom\\.json|\\.env\\.example|\\.env\\.sample|schema\\.prisma|next\\.config\\.[cm]?[jt]s|tsconfig\\.json)$|\\.(m|c)?[jt]sx?$/;
+const READ = /(^|\\/)(package\\.json|doom\\.json|(\\.env)?\\.(example|sample|template)(\\.env)?|README\\.md|schema\\.prisma|prisma\\.config\\.[cm]?[jt]s|next\\.config\\.[cm]?[jt]s|tsconfig\\.json)$|\\.((m|c)?[jt]sx?|sql)$/i;
 const MAX_FILES = 3000, MAX_FILE = 200_000, MAX_TOTAL = 4_000_000;
 const files = [], contents = {};
 let total = 0;

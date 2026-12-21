@@ -1,135 +1,110 @@
 # Doom
 
-**Doom finds the bugs your AI-built app only shows under real traffic, proves them, and patches them.**
+**Your users will break it. Doom breaks it first.**
 
-Paste a GitHub repo. Doom boots a copy in a Daytona sandbox, scouts its client bundle, fires 54 synchronized requests at it, and records every hole on a live findings board. Qwen picks each next step and writes the patch. The same swarm re-runs until the board is green.
+Paste a GitHub repo. Doom boots a private copy of the app, works out what the app promises its users ("one gift, one giver"), and sends 54 people at each promise in the same instant. When one breaks, Doom proves it, has Qwen write the fix, and sends the same crowd again until the fix holds.
 
-Built at Daytona HackSprint SG, 19 Dec 2026.
+There is no fixed checklist. Every repo gets its own break list, written from its own code.
+
+Built at Daytona HackSprint SG, 19 Dec 2026, and extended since.
 
 ## The problem
 
-An indie or student dev who ships an AI-built app tests it with one user: themselves. Race conditions and lost writes only appear when many people act at the same moment, so the app breaks on launch day and the same flaw is a security hole.
+You test your app with one user: yourself. Some bugs only exist when many people act at the same moment, so launch day finds them for you. Two people buy the same last seat. Fifty people save a note and one note survives. Most scanners send one request at a time, so they never see it.
 
-- [CVE-2025-48757](https://nvd.nist.gov/vuln/detail/CVE-2025-48757): weak row-level security exposed 170+ Lovable-built apps.
-- Starbucks gift cards (2015): a race condition let the same balance transfer run twice.
-- Scanners send one request at a time, so they cannot see concurrency bugs.
+- Starbucks gift cards, 2015: [two transfers at once doubled the money](https://sakurity.com/blog/2015/05/21/starbucks.html).
+- [CVE-2025-48757](https://nvd.nist.gov/vuln/detail/CVE-2025-48757), 2025: weak access rules left data readable in 170+ AI-built apps.
 
-## Results from real runs today
+## Results from real runs
 
-| Measure | Before | After | Evidence |
+Every number comes from a recorded run in a Daytona sandbox. Replay them on the site, or read the `board.json` behind each one.
+
+| App | Promise | 54 at once | After the fix |
 |---|---|---|---|
-| One-time voucher redemptions (54 concurrent requests) | 54 | 1 | [runs/daytona-qwen-1606/board.json](runs/daytona-qwen-1606/board.json) (Qwen-written patch) |
-| User records readable without login | 25 | 0 | [runs/daytona-e2e-1549/board.json](runs/daytona-e2e-1549/board.json) |
-| Full attack → patch → re-run loop, pre-warmed sandbox | | ~36–40 s | orchestrator logs |
+| [DumbBudget](https://github.com/DumbWareio/DumbBudget), an expense tracker | Every saved entry survives | 54 told "saved", 53 lost | all 54 kept |
+| | Edits to different rows stick | 54 told "saved", 52 lost | all 54 kept |
+| [Enclosed](https://github.com/CorentinTh/enclosed), encrypted notes | Read once, then gone | 54 read a note meant for one | 1 |
+| [Kutt](https://github.com/thedevs-network/kutt), a URL shortener | Only one first admin | 54 admins, 1 allowed | 1 |
+| | One domain, one owner · Every click counted · One short address, one owner | held | |
+| Doom's own test shop, bugs planted | One voucher, one redemption | 54 redemptions, 1 allowed | 1 |
+| | Every saved note survives | 54 told "saved", 53 lost | all 54 kept |
+| | Profiles stay private | 25 records read without logging in | 0 |
 
-Measured on our planted-bug test app (`target-app/`, Express + SQLite) running in a Daytona sandbox.
+Records: [Enclosed](web/runs/enclosed/board.json), [DumbBudget](web/runs/dumbbudget/board.json), [Kutt](web/runs/kutt/board.json), [test shop](web/runs/test-shop/board.json). The fixes ran only in Doom's sandbox; they are not merged in those projects.
+
+"Held" is not a guarantee. In an earlier Kutt run, one crowd out of three did create 54 copies of the same short address. That is one break, not two, so Doom reported it as not proven.
+
+## What counts as a bug
+
+1. The app does the right thing when people act **one at a time**.
+2. It breaks with a **crowd** of 54.
+3. It **breaks again** on another try.
+
+Anything less is reported and never counted. "Nothing broke" and "can't run this, it needs X" are valid results. One exception: records that a stranger can read without logging in need no crowd, so Doom checks those twice instead.
+
+A fix counts only if the app still works one person at a time and the same crowd fails to break it, at least as many times as it took to prove the bug. A fix that does not hold is taken out again.
 
 ## How it works
 
-```
-GitHub repo URL
-   │
-Orchestrator (src/orchestrator.ts)  ──  findings board (src/board.ts) ── live view at :4000/
-   ├─ Daytona: TARGET sandbox — clone, npm install, npm start, preview URL   (src/sponsors/daytona.ts)
-   ├─ Scout — fetch the JS bundle → Qwen flash → findings (voucher code, ID pattern, admin route)
-   ├─ Route discovery — read the repo source → endpoints ranked by concurrency/authz risk → attack targets   (src/discover/)
-   ├─ Race swarm — 9 workers × 6 POSTs, all fired at the same START_AT       (src/agents/scripts.ts)
-   ├─ Enumerator — walks /api/users/:id; Nosana judge checks the responses for PII
-   └─ Qwen max — reads handler + evidence → full fixed file → diff → applied in the sandbox → restart → re-run
-         │
-   Proof report (src/report.ts) — one self-contained HTML page: before→after, the diff, the re-run
-         │
-   Open PR (src/pr.ts, --open-pr) — the fix on a doom/fix-* branch, evidence in the description
+| Step | What happens | Code |
+|---|---|---|
+| 1. Boot | Clone, detect the stack, install, create the tables, start. One private Daytona sandbox per run. | [stack.ts](src/discover/stack.ts), [daytona.ts](src/sponsors/daytona.ts) |
+| 2. Learn the app | Find the routes and their handlers. Qwen flash says what the app is for and which files matter. | [routes.ts](src/discover/routes.ts), [read.ts](src/engine/read.ts) |
+| 3. Write the break list | Qwen max names up to five promises, then fills in a recipe for each: how to set up, what to send, what to count. | [promises.ts](src/engine/promises.ts) |
+| 4. Send the crowd | 54 requests wait, each held at its last byte, and leave together. Doom then counts what happened in the app's own data. | [crowd.mjs](src/agents/crowd.mjs), [judge.ts](src/engine/judge.ts) |
+| 5. Fix and prove | Qwen max writes a small patch. Doom applies it, restarts the app and sends the same crowd again. | [patch.ts](src/engine/patch.ts), [run.ts](src/engine/run.ts) |
 
-GitHub Action (action.yml) — the same run on every pull request, fails the check on an unfixed bug
-```
+**The model proposes, fixed code decides.** Qwen chooses what to test and writes fixes. The attack methods, the counting and the verdicts are plain code, so the same replies always give the same result.
 
-- **Agents never talk to each other.** They return results to the orchestrator, which is the only writer of the board.
-- **Route discovery is static and generic.** Doom reads the repo's source (never runs it to find routes) and lists the HTTP endpoints — Express/Fastify/Koa/Hono calls with router prefixes, and Next.js `app/` and `pages/api` routes — then ranks each by how much a test would tell us: a once-only write (`redeem`, `checkout`, `vote`) is a race target, a GET of a record by id with no auth is an enumeration target, a shared-resource save is a lost-write target. The attacks fire at the top-ranked routes and the patch edits their handler file. On the fixture this resolves to the same three routes, shown on the board.
-- **The planner is Qwen.** After each step it gets the board and picks one tool (`launch_scout`, `launch_race`, `launch_enum`, `propose_patch`, `done`), with a reason that cites `file:line`. Its decisions are shown live.
-- **Patch loop with recovery.** If the re-run is still red (including "over-fixed": 0 redemptions), the evidence and the previous diff go back to Qwen. After 2 failed Qwen attempts the orchestrator applies the reference fix in `target-app/fixed/` and labels it as such on the board.
+There are three attack methods:
 
-| Claim | Code |
-|---|---|
-| Target boots in its own Daytona sandbox, patched and restarted in place | [src/sponsors/daytona.ts](src/sponsors/daytona.ts) `bootTarget`, `applyPatch`, `restart` |
-| 54 requests fire at the same instant | [src/agents/scripts.ts](src/agents/scripts.ts) `RACE` (`START_AT` barrier) |
-| Qwen plans, scouts and patches | [src/sponsors/qwen-lite.ts](src/sponsors/qwen-lite.ts) |
-| Nosana judges responses for personal data | [src/sponsors/nosana.ts](src/sponsors/nosana.ts) |
-| Findings board + live view | [src/board.ts](src/board.ts), [src/board-view.html](src/board-view.html) |
+- **limit**: everyone goes for the same thing. At most N may win. (Seats, stock, coupons, votes.)
+- **keep-all**: everyone saves something different. All of it must still be there. (Notes, expenses, counters.)
+- **private**: a stranger asks for records without logging in. Nothing personal may come back.
 
-## Sponsors
-
-- **Daytona:** every target app boots in its own sandbox from the repo (`git.clone`, `process.executeCommand`, sessions, `getPreviewLink`) and is patched and restarted in place.
-- **Qwen Cloud:** `qwen4-max` plans the next step and writes the patch; `qwen3.8-flash` reads the client bundle.
-- **Nosana:** an open model judges attack responses for leaked personal data, so that data is not sent to a third-party API.
-- **Alook:** the team and our coding agents built this together in one shared room.
+The app's data is put back before every try. Counts come from the app's SQLite file (Doom opens a copy, read-only) or from the app's own API, not only from how often it said "OK".
 
 ## Run it
 
-```bash
-npm install && (cd target-app && npm install)
-cp .env.example .env.local   # DAYTONA_API_KEY, QWEN_API_KEY, NOSANA_API_KEY
-
-npm run local                         # everything on this machine, no Daytona needed
-npm run prewarm                       # boot a Daytona target, prints TARGET_ID (~70 s)
-TARGET_ID=<id> npm run demo           # red → Qwen patch → green on Daytona (~40 s)
-npm test                              # unit tests
-```
-
-Open http://localhost:4000/ for the live board (`/board` returns the JSON).
-
-### Test your own repo
+You need Node 22.15 or newer, a Daytona key and a Qwen Cloud key.
 
 ```bash
-npm run demo -- https://github.com/you/your-app --authorized              # default branch
-npm run demo -- https://github.com/you/your-app --ref feat/checkout       # a branch, tag or commit sha
-npm run demo -- https://github.com/you/monorepo --subdir apps/api         # app in a subfolder
-LOCAL=1 npm run run -- ../your-app --authorized                           # a folder on this machine
+npm install
+cp .env.example .env.local     # DAYTONA_API_KEY, QWEN_API_KEY, optional NOSANA_API_KEY
+
+npm run site                   # the site with live runs: http://localhost:4600
+npm run doom -- https://github.com/you/app --authorized     # or from the terminal
+npm run local -- ../your-app   # no Daytona: a copy of a folder on this machine
+npm test
 ```
 
-Doom reads the repo and decides how to boot it ([src/discover/stack.ts](src/discover/stack.ts)):
+Options: `--ref <branch|tag|sha>`, `--subdir apps/api` for a monorepo, `--open-pr` to send the fix as a pull request.
 
-- **App folder:** the `package.json` with a `start` or `dev` script and a server framework (Express, Next.js, Fastify, Nest, Koa, Hono). Monorepos work.
-- **Package manager:** from the lockfile (npm, pnpm, yarn, bun).
-- **Setup:** copies `.env.example` to `.env`. For Prisma, runs `prisma generate` and then `migrate deploy` (or `db push`), plus the seed script if there is one.
-- **Build and start:** runs `build` before `start` for Next.js, Nest and apps that start from `dist/`. Passes `PORT`, or uses the port the server hard-codes.
-- **Up:** the app counts as up when it answers on `/` (or the `health` path) with any status below 500.
+Each run writes `runs/<id>/`: `board.json` (the full record), `report.html` (one self-contained page to share) and `promises.json` (the break list).
 
-When a repo can't be booted (a Python app, a front end on Supabase, a failing build), the board says why instead of crashing.
+`npm run site` starts runs only for a browser on the same computer. The `web/` folder hosted anywhere else replays the saved runs and never spends credits.
 
-Override any of this with a `doom.json` in the repo root or the app folder:
+### Help Doom boot your app
+
+Doom finds the app folder, package manager, build and start commands, port, migrations and example env file by itself. Override any of it with a `doom.json` in the repo root or the app folder:
 
 ```json
 { "dir": "apps/api", "start": "node dist/server.js", "build": "npm run build", "port": 8080,
   "health": "/healthz", "env": { "DATABASE_URL": "file:./doom.db" }, "setup": ["npx prisma db push"] }
 ```
 
-### Share the proof
-
-Every run writes a self-contained `runs/<id>/report.html`: the headline verdict, each bug's before→after under synchronized traffic, the diff Qwen wrote, the round-by-round re-run, and how Doom booted the repo. No scripts, no external calls — one file to attach to a PR or send a teammate.
-
-```bash
-npm run report                        # the newest run → runs/<id>/report.html
-npm run report -- runs/<id>/board.json --out report.html
-```
-
-While a run's board is served, the same report is at `http://localhost:4000/report`.
+Add `"promises"` from a run's `promises.json` to send the same crowd at the same promises every time, with no model involved.
 
 ### Open a pull request with the fix
 
-Doom can push the fixes it proved to a branch and open a PR on the repo, with the before→after evidence in the description:
-
 ```bash
-npm run demo -- https://github.com/you/app --authorized --open-pr       # as part of a run
-npm run open-pr -- runs/<id>/board.json --open-pr                        # from a finished run
-npm run open-pr -- runs/<id>/board.json --dry-run                        # clone + apply locally, never push
+npm run open-pr -- runs/<id>/board.json             # dry run: clone, apply, show the branch
+npm run open-pr -- runs/<id>/board.json --open-pr   # push the branch and open the PR
 ```
 
-Opening a PR writes to your repo, so it happens only with `--open-pr`; without it the command does a dry run. It clones the repo fresh, applies each proven fix on a `doom/fix-*` branch, and opens the PR with `gh` (uses your GitHub login). Only fixes Qwen actually wrote and that re-ran green are included — the reference fallback used by Doom's own fixture is never pushed. If a diff no longer applies to the current commit, that file is skipped and reported.
+The report page has the same button. It shows the text first and asks before it pushes. Only fixes that held are included, and nothing is merged.
 
-### Run Doom on every pull request
-
-Add the GitHub Action and Doom tests each PR in CI — it boots the app in the runner, fires the concurrent traffic, and fails the check if a one-time action runs more than once or records are readable without login:
+### On every pull request
 
 ```yaml
 # .github/workflows/doom.yml
@@ -139,31 +114,35 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: Brendan-Lim/Doom@v1
+      - uses: Brendan-Lim/Doom@main
         with:
-          subdir: apps/api        # optional: the app folder in a monorepo
-          fail-on-red: true        # set false to report without failing the build
+          subdir: apps/api        # optional
+          qwen-api-key: ${{ secrets.QWEN_API_KEY }}   # optional, see below
 ```
 
-The result is written to the job summary and the proof report is uploaded as an artifact. People keep a check that runs on every PR; they forget a tool they ran once.
+The app runs in the CI job itself, no Daytona needed. Promises come from `doom.json` if it has them, else from Qwen if you pass a key, else from Doom's built-in rules. The check fails if a bug is proven; set `fail-on-red: false` to only report.
 
-### Safety
+## Safety
 
-- **Scope gate.** Before anything boots, you confirm you own the repo or are authorized to test it (`--authorized`, `DOOM_AUTHORIZED=1`, or a y/N prompt). The answer is recorded on the board. Doom's own fixture needs no confirmation.
-- **Sandbox only.** Doom sends traffic only to its own copy of the app: the Daytona preview URL, or localhost for `LOCAL=1`. It never targets a deployed site.
-- **Untrusted code stays in the sandbox.** A pasted repo is cloned and run only inside Daytona, with no secrets mounted. Outbound network is blocked after `npm install` (or already restricted by the Daytona org policy; the board shows which). `LOCAL=1` refuses remote URLs.
+- **Only a copy is attacked.** The crowd runs inside the sandbox, next to the app, and refuses any address that is not local.
+- **Untrusted code stays in the sandbox.** Remote repos never run on your machine. No keys are put in the sandbox.
+- **Outbound network is cut after install.** On accounts where Daytona sets its own network policy, Doom cannot change it and the report says so.
+- **The model cannot run commands.** It returns JSON recipes and text edits. Doom checks both: only known attack methods, only routes of this app, only single `SELECT` queries, only edits to existing source files that still parse.
+- **You confirm first.** On the command line, a repo that is not yours needs `--authorized`.
 
-## Limitations / not built yet
+## Limits
 
-- **Attack traffic comes from the orchestrator, not from separate sandboxes.** On Daytona Tier 1, a sandbox cannot reach another sandbox's preview URL (TLS reset, confirmed with a fresh default sandbox). The design supports one sandbox per attacker (`WORKERS=daytona`) once that traffic is allowed.
-- Node.js apps only. Boot detection is unit-tested across Express, Next.js, Fastify, Prisma and monorepo layouts; the end-to-end attack runs are on Express + SQLite.
-- Dependency install scripts run before the egress block. They run inside the sandbox, but they do have network access at that point.
-- The Qwen planner decides which checks to run, so some runs skip the records check in round 1.
-- Route discovery is static regex/AST heuristics, not a full parser: dynamically mounted routers and non-literal paths can be missed. The request body for a discovered route is synthesised from the handler's `req.body`/schema usage; complex bodies may need a `doom.json` hint.
-- The race/lost-write verdict uses the fixture's `/api/_truth` endpoint; on a repo without it, Doom falls back to counting successful responses. Reading the verdict straight from the app's database is the next step.
-- The Nosana judge uses the managed Nosana inference endpoint unless `NOSANA_JUDGE_URL` points at a self-hosted job.
-- `target-app/` is a deliberately vulnerable test fixture. Run it only in a sandbox.
+- Node.js only: Express, Fastify, Koa, Hono, Next.js API routes and SvelteKit. NestJS apps boot, but Doom does not read their routes yet.
+- Data in SQLite, JSON files or memory. Apps that need Postgres, MySQL, MongoDB, Redis or an outside account will not boot by themselves.
+- A race depends on timing. "Held" means the crowd could not break it in this run, not that it never can.
+- Doom tests its own attack after a fix. It does not run the app's test suite, so review before merging.
+- The break list depends on the model. Two runs on the same repo can choose different promises. Save `promises.json` to pin them.
 
-## Built on
+## Built with
 
-Node.js, TypeScript, [tsx](https://github.com/privatenumber/tsx), Express, SQLite (`node:sqlite`), [@daytona/sdk](https://www.npmjs.com/package/@daytona/sdk).
+- **[Daytona](https://www.daytona.io):** one sandbox per run, where the app is built, attacked, patched and restarted.
+- **[Qwen Cloud](https://qwencloud.com):** `qwen3.8-flash` reads the app, `qwen4-max` writes the break list and the fixes.
+- **[Nosana](https://nosana.com):** an open model gives a second opinion on whether leaked records hold personal data.
+- **Alook:** the room where the team and its coding agents built the first version.
+
+Node.js, TypeScript, [tsx](https://github.com/privatenumber/tsx) and [esbuild](https://esbuild.github.io). `target-app/` is a deliberately broken test shop: run it only in a sandbox. MIT licence.

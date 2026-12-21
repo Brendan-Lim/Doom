@@ -1,10 +1,10 @@
 // Stack detection: from a source-tree snapshot, decide how to boot the app.
 // Pure (no I/O), so it is unit-tested and runs the same for Daytona and local targets.
 // A repo can override any of it with doom.json (at the repo root or in the app folder).
+import { posix } from 'node:path';
 
 export interface Tree { files: string[]; contents: Record<string, string> }
 
-export interface DbConfig { kind: 'sqlite'; path: string }
 export interface DoomConfig {
   dir?: string;               // app folder relative to the repo root
   install?: string;
@@ -14,12 +14,10 @@ export interface DoomConfig {
   port?: number;
   health?: string;            // path that answers once the app is up (default "/")
   env?: Record<string, string>;
-  db?: DbConfig;
-  reset?: string;             // command that restores test data between rounds
-  auth?: { header: string; value: string }; // test-user credentials for routes behind login
+  promises?: unknown[];       // a saved break list (runs/<id>/promises.json); used instead of asking the model
 }
 
-export type Framework = 'next' | 'nest' | 'fastify' | 'express' | 'koa' | 'hono' | 'node';
+export type Framework = 'next' | 'svelte' | 'nest' | 'fastify' | 'express' | 'koa' | 'hono' | 'node';
 export type PackageManager = 'npm' | 'pnpm' | 'yarn' | 'bun';
 
 export interface Stack {
@@ -41,7 +39,7 @@ export interface Stack {
 export class BootError extends Error { constructor(message: string) { super(message); this.name = 'BootError'; } }
 
 const SERVER_DEPS: [string, Framework][] = [
-  ['next', 'next'], ['@nestjs/core', 'nest'], ['fastify', 'fastify'], ['express', 'express'], ['koa', 'koa'], ['hono', 'hono'],
+  ['next', 'next'], ['@sveltejs/kit', 'svelte'], ['@nestjs/core', 'nest'], ['fastify', 'fastify'], ['express', 'express'], ['koa', 'koa'], ['hono', 'hono'],
 ];
 const FRONTEND_ONLY = ['vite', 'react-scripts', '@vitejs/plugin-react', 'parcel', 'astro'];
 const HOSTED_BACKENDS = ['@supabase/supabase-js', 'firebase', 'convex', '@clerk/clerk-react', 'appwrite'];
@@ -65,10 +63,49 @@ function frameworkOf(pkg: any): Framework {
   return 'node';
 }
 
+/** No start script: the file that calls listen(), or package.json "main". */
+function entryFile(tree: Tree, dir: string, pkg: any): string | undefined {
+  const inDir = Object.keys(tree.contents).filter((f) => (!dir || f.startsWith(dir + '/')) && /\.(m|c)?js$/.test(f) && !/(^|\/)(test|tests|public|static|examples?)\//.test(f));
+  const rel = (f: string) => (dir ? f.slice(dir.length + 1) : f);
+  if (pkg?.main && inDir.includes(join(dir, String(pkg.main).replace(/^\.\//, '')))) return String(pkg.main).replace(/^\.\//, '');
+  const hit = inDir.filter((f) => /\.listen\(\s*[\w.{(]/.test(tree.contents[f])).sort((a, b) => a.split('/').length - b.split('/').length)[0];
+  return hit && rel(hit);
+}
+
+/** Sibling packages of this repo that the app imports from their build output (a monorepo with
+ *  "workspace:*" packages): their builds, dependencies first, each run in its own folder. */
+function workspaceBuilds(tree: Tree, dir: string, pkg: any, pm: PackageManager): { cmds: string[]; names: string[] } {
+  const local = new Map<string, { dir: string; pkg: any }>();
+  for (const f of tree.files) {
+    if (!(f === 'package.json' || f.endsWith('/package.json')) || /(^|\/)node_modules\//.test(f)) continue;
+    const d = parentOf(f);
+    if (d === dir) continue;
+    let p: any; try { p = JSON.parse(tree.contents[f] ?? ''); } catch { continue; }
+    if (p?.name) local.set(String(p.name), { dir: d, pkg: p });
+  }
+  const builtEntry = (p: any) => /(^|["/])(dist|build|out)\//.test(JSON.stringify([p.main, p.module, p.exports]));
+  const cmds: string[] = [], names: string[] = [], seen = new Set<string>();
+  const visit = (p: any) => {
+    for (const name of Object.keys(deps(p))) {
+      const w = local.get(name);
+      if (!w || seen.has(name)) continue;
+      seen.add(name);
+      visit(w.pkg);
+      if (w.pkg.scripts?.build && builtEntry(w.pkg)) {
+        const rel = posix.relative(dir || '.', w.dir || '.') || '.';
+        cmds.push(`cd ${rel} && ${pm === 'npm' ? 'npm' : pm} run build`);
+        names.push(name);
+      }
+    }
+  };
+  visit(pkg);
+  return { cmds, names };
+}
+
 /** Score a package.json folder as "the app to boot". Higher is better; <= 0 means not bootable. */
 function score(tree: Tree, dir: string, pkg: any): number {
   const s = pkg?.scripts ?? {};
-  if (!s.start && !s.dev) return 0;
+  if (!s.start && !s.dev) return frameworkOf(pkg) !== 'node' && entryFile(tree, dir, pkg) ? 1 : 0;
   let n = s.start ? 3 : 2;
   if (frameworkOf(pkg) !== 'node') n += 3;
   if (tree.contents[join(dir, 'doom.json')] != null) n += 10;
@@ -107,6 +144,7 @@ export function detectStack(tree: Tree, opts: { subdir?: string; port?: number }
   const scripts: Record<string, string> = pkg.scripts ?? {};
   const d = deps(pkg);
   const notes: string[] = [];
+  const extra: Record<string, string> = {};   // values Doom makes up for its copy
   const framework = frameworkOf(pkg);
 
   if (framework === 'node' && FRONTEND_ONLY.some((x) => d[x]) && !cfg.start) {
@@ -131,16 +169,40 @@ export function detectStack(tree: Tree, opts: { subdir?: string; port?: number }
   const schema = [join(dir, 'prisma/schema.prisma'), 'prisma/schema.prisma'].find((f) => tree.contents[f] != null);
   if (!cfg.setup && schema && (d.prisma || d['@prisma/client'])) {
     const migrations = tree.files.some((f) => f.startsWith(join(dir!, 'prisma/migrations/')));
-    setup.push('npx prisma generate', migrations ? 'npx prisma migrate deploy' : 'npx prisma db push --skip-generate');
-    if (pkg.prisma?.seed) setup.push('npx prisma db seed');
-    notes.push(`Prisma schema found: ${migrations ? 'migrate deploy' : 'db push'} before start`);
+    const sqlite = /provider\s*=\s*"sqlite"/.test(tree.contents[schema]);
+    if (sqlite && migrations) {
+      // SQLite needs no engine: Doom runs the migration files itself and gives the app its own database.
+      setup.push('npx prisma generate', `node "$DOOM_TOOLS/prisma-sqlite.mjs" ${dir && schema.startsWith(`${dir}/`) ? schema.slice(dir.length + 1) : schema}`);
+      extra.PRISMA_SCHEMA_ENGINE_BINARY = '/usr/bin/true';
+      if (!/url\s*=\s*"file:/.test(tree.contents[schema])) extra.DATABASE_URL = 'file:{{app}}/doom.db';
+    } else setup.push('npx prisma generate', migrations ? 'npx prisma migrate deploy' : 'npx prisma db push --skip-generate');
+    if (pkg.prisma?.seed || tree.files.some((f) => /^prisma\.config\.[cm]?[jt]s$/.test(f.slice(dir ? dir.length + 1 : 0)) && /\bseed\s*:/.test(tree.contents[f] ?? ''))) setup.push('npx prisma db seed');
+    notes.push(`Prisma schema found: ${sqlite && migrations ? 'migrations applied' : migrations ? 'migrate deploy' : 'db push'} before start`);
   }
 
+  // SvelteKit's generated config has to exist before anything reads tsconfig.json.
+  if (!cfg.setup && framework === 'svelte') setup.unshift('npx svelte-kit sync');
+
+  // Other migration tools: run the repo's own script, or the tables are missing.
+  const migrate = !cfg.setup && !schema && ['migrate', 'db:migrate', 'migrate:latest', 'migration:run', 'migrations:run', 'db:push'].find((x) => scripts[x]);
+  if (migrate) { setup.push(run(migrate)); notes.push(`"${migrate}" script before start`); }
+
   // .env.example → .env, so apps that read config at boot start with their own placeholder values.
-  const example = [join(dir, '.env.example'), join(dir, '.env.sample')].find((f) => tree.contents[f] != null);
+  // A blank secret gets a made-up value: it only ever protects this throwaway copy.
+  const example = ['.env.example', '.env.sample', '.example.env', '.env.template', 'example.env'].map((f) => join(dir!, f)).find((f) => tree.files.includes(f));
   if (example && !tree.files.includes(join(dir, '.env'))) {
-    setup.unshift(`cp ${example.split('/').pop()} .env`);
+    const name = example.split('/').pop()!;
+    setup.unshift(`cp ${name} .env`);
     notes.push(`copied ${example} to .env`);
+    const blank = [...(tree.contents[example] ?? '').matchAll(/^\s*([A-Z0-9_]*(?:SECRET|JWT|COOKIE|SESSION|ENCRYPTION|SALT)[A-Z0-9_]*)\s*=\s*(?:""|'')?\s*$/gm)].map((m) => m[1]);
+    for (const k of blank) extra[k] = 'doom-throwaway-secret-0123456789abcdef';
+    if (blank.length) notes.push(`made up a value for ${blank.join(', ')}`);
+  }
+
+  // A monorepo app that imports its sibling packages from their build output crashes on start until they are built.
+  if (!cfg.setup) {
+    const ws = workspaceBuilds(tree, dir, pkg, pm);
+    if (ws.cmds.length) { setup.unshift(...ws.cmds); notes.push(`built workspace packages first: ${ws.names.join(', ')}`); }
   }
 
   let build = cfg.build;
@@ -148,12 +210,16 @@ export function detectStack(tree: Tree, opts: { subdir?: string; port?: number }
   if (!start) {
     if (scripts.start) {
       start = run('start');
-      const needsBuild = framework === 'next' || framework === 'nest' || /\b(dist|build|out)\/|next start|\.next/.test(scripts.start);
+      const needsBuild = framework === 'next' || framework === 'nest' || framework === 'svelte' || /\b(dist|build|out)\/|next start|\.next/.test(scripts.start);
       if (needsBuild && scripts.build && build === undefined) build = run('build');
     } else if (scripts.dev) {
       start = run('dev');
       notes.push('no "start" script: using "dev"');
-    } else throw new BootError(`${join(dir, 'package.json')} has no "start" or "dev" script.`);
+    } else {
+      const entry = entryFile(tree, dir, pkg);
+      if (!entry) throw new BootError(`${join(dir, 'package.json')} has no "start" or "dev" script.`);
+      start = `node ${entry}`; notes.push(`no "start" script: running ${entry}`);
+    }
   }
 
   // Port: we pass PORT; if the server ignores it and hard-codes one, use that instead.
@@ -165,10 +231,19 @@ export function detectStack(tree: Tree, opts: { subdir?: string; port?: number }
     if (!readsPort && fixed) { port = Number(fixed); notes.push(`server listens on hard-coded port ${port}`); }
   }
 
+  // Ready check: the app's own health or ping route when it has one. Its home page may need a
+  // front-end build that a source checkout does not have, and then answers 500 on a server that is up.
+  let health = cfg.health;
+  if (!health) {
+    const src = Object.entries(tree.contents).filter(([f]) => (!dir || f.startsWith(dir + '/')) && /\.(m|c)?[jt]s$/.test(f) && !/\.(test|spec)\.[cm]?[jt]s$/.test(f)).map(([, c]) => c);
+    health = src.map((c) => c.match(/\.get\(\s*['"`]((?:\/api)?(?:\/v\d+)?\/(?:health|healthz|healthcheck|ping|readyz?))['"`]/)?.[1]).find(Boolean);
+    if (health) notes.push(`ready check on ${health}`);
+  }
+
   return {
     dir, pm, framework, install, setup, build, start, port,
-    health: cfg.health ?? '/',
-    env: { ...(build ? { NODE_ENV: 'production' } : {}), ...(cfg.env ?? {}), PORT: String(port) },
+    health: health ?? '/',
+    env: { ...(build ? { NODE_ENV: 'production' } : {}), ...extra, ...(framework === 'svelte' ? { ORIGIN: `http://localhost:${port}` } : {}), ...(cfg.env ?? {}), PORT: String(port) },
     config: cfg, notes,
   };
 }

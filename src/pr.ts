@@ -4,57 +4,34 @@
 // (clone, apply, commit, write the PR body) but never pushes or opens the PR.
 //   npm run open-pr -- [runs/<id>/board.json] [--dry-run] [--ref <base>] [--draft]
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Board, Attack } from './board.js';
+import { pathToFileURL } from 'node:url';
+import { fixOf, type Board, type PromiseRecord } from './board.js';
+import { newestBoard, readBoard } from './report.js';
+import { crowdAfter, crowdBefore, metric } from '../web/assets/words.js';
 
-export interface FixPatch { file: string; diff: string; attackId: string; source: string }
+export interface FixPatch { promise: PromiseRecord; files: string[]; diff: string }
 
-/** Applied, real unified diffs — not the reference-fix placeholder, not failed attempts. */
+/** Fixes that are proven: applied, and the same crowd could not break the app again. In the order they went in. */
 export function collectPatches(b: Board): FixPatch[] {
-  const seen = new Set<string>();
-  const out: FixPatch[] = [];
-  for (const a of [...b.attacks].sort((x, y) => y.round - x.round)) {
-    const p = a.patch;
-    if (!p || p.status !== 'applied' || !p.diff || p.diff.startsWith('(')) continue;
-    const key = `${a.id}:${p.file}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push({ file: p.file, diff: p.diff.endsWith('\n') ? p.diff : p.diff + '\n', attackId: a.id, source: p.source });
-  }
-  return out;
+  return b.promises.flatMap((p) => { const f = fixOf(p); return f ? [{ promise: p, files: f.files, diff: f.diff.endsWith('\n') ? f.diff : f.diff + '\n', t: f.t }] : []; })
+    .sort((x, y) => x.t.localeCompare(y.t)).map(({ t: _t, ...x }) => x);
 }
 
-const TITLE: Record<string, string> = {
-  'race-voucher': 'race condition on a one-time action',
-  'enum-idor': 'records readable without authentication',
-  'lost-writes': 'lost writes under concurrent saves',
-};
+const cell = (v: unknown) => String(v ?? '').replace(/\|/g, '\\|').replace(/\s+/g, ' ');
 
-function groupVerdict(b: Board, id: string): { before?: number | null; after?: number | null; expected: number } {
-  const rounds = b.attacks.filter((a) => a.id === id).sort((x, y) => x.round - y.round);
-  return { before: rounds[0]?.observed, after: rounds[rounds.length - 1]?.observed, expected: rounds[rounds.length - 1]?.expected ?? 0 };
-}
-
-/** Markdown PR body: what was proven, before→after, and how it was verified. Links nothing external. */
+/** The pull request text: what broke, what was measured, why the fix works. */
 export function prBody(b: Board, patches: FixPatch[]): string {
-  const fixedIds = [...new Set(patches.map((p) => p.attackId))];
-  const lines: string[] = [];
-  lines.push('This PR was prepared by [Doom](https://github.com/Brendan-Lim/Doom): it booted this app in an isolated sandbox, reproduced the bugs below under synchronized concurrent traffic, applied the fix, and re-ran the same attack until it passed.', '');
-  lines.push('## Bugs fixed', '');
-  lines.push('| Bug | Before | After | Verified |', '|---|---|---|---|');
-  for (const id of fixedIds) {
-    const v = groupVerdict(b, id);
-    lines.push(`| ${TITLE[id] ?? id} | ${v.before ?? '—'} | ${v.after ?? '—'} | expected ${v.expected}, re-ran green |`);
+  const lines = [`Found by [Doom](https://github.com/Brendan-Lim/Doom). It ran a private copy of this app, sent ${b.crowd} requests in the same instant, and repeated the same test after the fix.`, '',
+    '| Promise | Before | After |', '|---|---|---|',
+    ...b.promises.filter((p) => patches.some((x) => x.promise === p || x.promise.id === p.fixedBy)).map((p) => `| ${cell(p.title)} | ${cell(metric(p, crowdBefore(p))?.say)} | ${cell(metric(p, crowdAfter(p))?.say)} |`), ''];
+  for (const { promise: p, files } of patches) {
+    lines.push(`### ${p.title}`, '', `- **What users see:** ${p.harm}`, `- **Where:** \`${p.route}\`${p.file ? `, \`${p.file}${p.line ? `:${p.line}` : ''}\`` : ''}`, `- **Cause:** ${p.why}`, `- **Fix** (${files.map((f) => `\`${f}\``).join(', ')}): ${fixOf(p)!.why}`, '');
   }
-  lines.push('', '## How it was reproduced', '');
-  const race = b.attacks.find((a) => a.sent);
-  if (race) lines.push(`- ${race.sent} requests fired at the same instant from ${race.sandboxes ?? 'several'} workers.`);
-  lines.push(`- Target booted from \`${b.app?.start ?? 'npm start'}\`${b.app?.commit ? ` at commit \`${b.app.commit.slice(0, 7)}\`` : ''} in a sandbox; outbound network ${b.app?.egress === 'open' ? 'open' : 'blocked'}.`);
-  lines.push('', '## Changes', '');
-  for (const p of patches) lines.push(`- \`${p.file}\` — ${TITLE[p.attackId] ?? p.attackId} (${p.source})`);
-  lines.push('', '---', '', '_Review before merging. Doom proves the fix against its own attack; it does not run your full test suite._');
+  lines.push('### How it was tested', '', `- Each test passed with requests sent one at a time, failed with the crowd, and failed again on another try. After the fix it passed one at a time and against every crowd sent at it, at least as many as it took to prove the bug.${patches.some((x) => x.promise.attack === 'private') ? ' Records readable without login were checked twice; that kind of bug needs no crowd.' : ''}`,
+    `- Tested at commit \`${b.app?.commit?.slice(0, 7) ?? 'unknown'}\`.`, '', 'Doom tested its own attack only. It did not run your test suite, so please review before merging.');
   return lines.join('\n');
 }
 
@@ -86,18 +63,19 @@ export function openPullRequest(b: Board, patches: FixPatch[], opts: { ref?: str
     const repo = join(dir, 'repo');
     git(repo, 'checkout', '-b', branch);
     for (const p of patches) {
-      const patchFile = join(dir, `${p.attackId}.patch`);
+      const patchFile = join(dir, `${p.promise.id}.patch`);
       writeFileSync(patchFile, p.diff);
-      try { git(repo, 'apply', '--whitespace=nowarn', patchFile); applied.push(p.file); }
-      catch (e: any) { failed.push(p.file); log(`could not apply fix for ${p.file}: ${String(e.stderr ?? e.message).slice(0, 160)}`); }
+      try { git(repo, 'apply', '--whitespace=nowarn', patchFile); applied.push(p.promise.title); }
+      catch (e: any) { failed.push(p.promise.title); log(`could not apply the fix for "${p.promise.title}": ${String(e.stderr ?? e.message).slice(0, 160)}`); }
     }
     if (!applied.length) throw new Error('None of the fixes applied cleanly to a fresh clone (the repo may have moved on). Re-run Doom against the current commit.');
     git(repo, 'config', 'user.name', 'Doom');
     git(repo, 'config', 'user.email', 'doom@users.noreply.github.com');
     git(repo, 'add', '-A');
-    const title = `Fix ${applied.length === 1 ? '1 bug' : `${applied.length} bugs`} Doom proved under concurrent traffic`;
-    git(repo, 'commit', '-m', title, '-m', patches.map((p) => `${p.file}: ${TITLE[p.attackId] ?? p.attackId}`).join('\n'));
-    const body = prBody(b, patches.filter((p) => applied.includes(p.file)));
+    const done = patches.filter((p) => applied.includes(p.promise.title));
+    const title = done.length === 1 ? `Keep the promise "${done[0].promise.title}" when many people act at once` : `Fix ${done.length} bugs that appear when many people act at once`;
+    git(repo, 'commit', '-m', title, '-m', done.map((p) => `${p.files.join(', ')}: ${p.promise.title}`).join('\n'));
+    const body = prBody(b, done);
     const bodyPath = join(dir, 'PR_BODY.md');
     writeFileSync(bodyPath, body);
     if (opts.dryRun) { log(`dry run: branch ${branch} built in ${repo} (not pushed). PR body at ${bodyPath}`); return { branch, applied, failed, bodyPath, pushed: false, dir }; }
@@ -115,24 +93,14 @@ export function openPullRequest(b: Board, patches: FixPatch[], opts: { ref?: str
   }
 }
 
-function newestBoard(): string | undefined {
-  try {
-    return readdirSync('runs').map((d) => `runs/${d}/board.json`).filter((f) => { try { return statSync(f).isFile(); } catch { return false; } })
-      .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
-  } catch { return undefined; }
-}
-
-// CLI
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const args = process.argv.slice(2);
   const input = args.find((a) => a.endsWith('.json')) ?? newestBoard();
-  if (!input) { console.error('No board.json found. Run Doom first, or pass a path.'); process.exit(1); }
-  const board = JSON.parse(readFileSync(input, 'utf8')) as Board;
-  const patches = collectPatches(board);
-  if (!patches.length) { console.error('No applied fixes in this run — nothing to open a PR for.'); process.exit(1); }
-  const refFlag = args.indexOf('--ref');
-  const dryRun = !args.includes('--open-pr') || args.includes('--dry-run');
-  if (dryRun && !args.includes('--dry-run')) console.error('Refusing to open a PR without --open-pr. Doing a dry run (clone + apply locally, no push).');
-  const res = openPullRequest(board, patches, { ref: refFlag >= 0 ? args[refFlag + 1] : board.app?.ref, draft: args.includes('--draft'), dryRun });
+  if (!input) { console.error('No run found. Run Doom first, or pass a board.json.'); process.exit(1); }
+  const board = readBoard(input), patches = collectPatches(board);
+  if (!patches.length) { console.error('This run has no proven fix, so there is nothing to open a pull request for.'); process.exit(1); }
+  const i = args.indexOf('--ref'), dryRun = !args.includes('--open-pr') || args.includes('--dry-run');
+  if (dryRun && !args.includes('--dry-run')) console.error('Dry run: pass --open-pr to push the branch and open the pull request.');
+  const res = openPullRequest(board, patches, { ref: i >= 0 ? args[i + 1] : board.app?.ref, draft: args.includes('--draft'), dryRun });
   console.log(JSON.stringify({ branch: res.branch, applied: res.applied, failed: res.failed, pushed: res.pushed, url: res.url, worktree: dryRun ? res.dir : undefined }, null, 2));
 }

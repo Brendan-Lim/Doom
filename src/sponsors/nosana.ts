@@ -2,7 +2,7 @@
 // whether an HTTP response body leaks personal data. Returns field NAMES only.
 // NOSANA_JUDGE_URL set → self-hosted Ollama job (OpenAI-compatible /v1).
 // Otherwise → Nosana managed inference gateway with NOSANA_API_KEY.
-import type { NosanaJudge } from '../board.js';
+export interface NosanaJudge { judge(responseBody: string): Promise<{ leaks: boolean; fields: string[]; records: number }> }
 
 const PROMPT =
   'You are a privacy auditor for OUR OWN test app. Does this HTTP response body contain personal data (names, emails, phone numbers, tokens)? Reply ONLY JSON {"leaks":bool,"fields":[field names],"records":number}';

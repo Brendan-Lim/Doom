@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Doom · Proof report</title>
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/tokens.css"><link rel="stylesheet" href="assets/base.css"><link rel="stylesheet" href="assets/doom.css">
+<style>
+/* The bar around a report. The report itself is the same self-contained file you can download (src/report.ts). */
+.bar2{display:flex;align-items:center;gap:12px;height:64px}.bar2 .grow{flex:1}.bar2 .id{font:500 13px var(--font-mono);color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.nav .wrap{max-width:1040px}iframe{display:block;width:100%;border:0;background:var(--canvas);min-height:70vh}
+.msg{max-width:980px;margin:0 auto;padding:60px 28px}.msg h1{font-size:clamp(44px,8vw,84px)}
+dialog{background:var(--surface);color:var(--ink);border:2px solid var(--line);padding:26px;width:min(720px,calc(100vw - 32px));max-height:calc(100vh - 48px)}dialog::backdrop{background:#020c06cc}
+dialog h2{font-size:36px;margin-bottom:12px}dialog p{margin:0 0 14px;color:var(--ink-2)}dialog pre{margin:0 0 18px;padding:14px;background:var(--canvas);border:1px solid var(--hairline);font:400 12.5px/1.6 var(--font-mono);white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto;color:var(--ink-2)}
+dialog .row{display:flex;gap:10px;flex-wrap:wrap}dialog .err{color:var(--bad-soft)}
+@media(max-width:700px){.bar2{flex-wrap:wrap;height:auto!important;padding-top:10px;padding-bottom:10px}.bar2 .id{display:none}.bar2 .btn{flex:1}.bar2 .grow{flex-basis:100%;height:0}}
+</style></head>
+<body>
+<nav class="nav" aria-label="Report"><div class="wrap bar2">
+  <a class="brand" href="index.html"><img src="assets/knight.svg" alt="" width="28" height="28">doom</a><span class="id" id="rid"></span><span class="grow"></span>
+  <a class="btn ghost sm" id="watch" href="index.html#proof">Watch the run</a><button class="btn ghost sm" type="button" id="pr" hidden>Open a fix PR</button><a class="btn primary sm" id="dl" hidden>Download report</a>
+</div></nav>
+<main id="main"><div class="msg"><h1>Loading the report</h1></div></main>
+<dialog id="ask" aria-labelledby="askh"><h2 id="askh">Open a pull request?</h2><p id="askp"></p><pre id="askb" tabindex="0"></pre><div class="row"><button class="btn primary" type="button" id="go">Push the branch and open it</button><button class="btn ghost" type="button" id="no">Not now</button></div></dialog>
+<script type="module">
+import { fixOf, repoName } from "./assets/words.js";
+const $ = (id) => document.getElementById(id), id = (new URLSearchParams(location.search).get("run") || "").replace(/[^\w-]/g, ""), local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+const get = async (u) => { try { const r = await fetch(u); return r.ok ? r : null; } catch { return null; } };
+const api = local && (await get(`api/runs/${id}`)), res = api || (id && (await get(`runs/${id}/board.json`)));
+if (!res) { $("main").innerHTML = '<div class="msg"><h1>No such run.</h1><p style="margin-top:18px"><a href="index.html#proof">See the recorded runs</a></p></div>'; }
+else {
+  const b = await res.json(), src = api ? `api/runs/${id}/report` : `runs/${id}/report.html`, name = repoName(b), fixes = b.promises.filter(fixOf);
+  document.title = `Doom · Proof report · ${name}`; $("rid").textContent = name; $("watch").href = `run.html?run=${id}`;
+  const f = document.createElement("iframe"); f.title = `Proof report for ${name}`; f.src = src;
+  f.onload = () => { const fit = () => { f.style.height = `${f.contentDocument.documentElement.scrollHeight}px`; }; fit(); new ResizeObserver(fit).observe(f.contentDocument.body); f.contentDocument.querySelectorAll("a[href^=http]").forEach((a) => (a.target = "_top")); window.__ready = true; };
+  $("main").replaceChildren(f);
+  $("dl").hidden = false; $("dl").href = api ? `${src}?download=1` : src; $("dl").download = `doom-report-${name.split("/").pop()}.html`;
+  if (api && b.own && fixes.length) { // only on the computer that ran it: opening a PR uses its GitHub login
+    const post = (body) => fetch(`api/runs/${id}/pr`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then(async (r) => ({ ok: r.ok, ...(await r.json()) }), () => ({ ok: false, error: "Doom is not answering." }));
+    const btn = $("pr"), opened = (url) => { btn.replaceWith(Object.assign(document.createElement("a"), { className: "btn ghost sm", href: url, textContent: "See the fix PR" })); };
+    btn.hidden = false; if (b.pullRequest?.url) opened(b.pullRequest.url);
+    btn.onclick = async () => { const j = await post({}); if (j.url) return opened(j.url); $("askp").innerHTML = ""; $("askp").textContent = j.error ?? `This pushes a new branch to ${name} with your GitHub login and opens a pull request. It changes ${j.files.join(", ")}. Nothing is merged.`; $("askb").textContent = j.preview ?? ""; $("askb").hidden = !j.preview; $("go").hidden = !j.preview; $("ask").showModal(); };
+    $("no").onclick = () => $("ask").close();
+    $("go").onclick = async () => { $("go").disabled = true; $("go").textContent = "Opening…"; const j = await post({ confirm: true }); $("go").disabled = false; $("go").textContent = "Try again"; if (j.url) { $("ask").close(); opened(j.url); } else { $("askp").innerHTML = '<span class="err"></span>'; $("askp").firstChild.textContent = j.error; } };
+  }
+}
+</script>
+</body></html>

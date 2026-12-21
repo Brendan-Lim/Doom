@@ -1,5 +1,5 @@
 // Command-line options and the scope gate.
-//   npm run demo -- <repo-url|local-path> [--authorized] [--ref <branch|sha>] [--subdir <dir>]
+//   npm run doom -- <repo-url|local-path> [--authorized] [--ref <branch|sha>] [--subdir <dir>]
 // Remote repos always run in a Daytona sandbox. LOCAL=1 accepts only a folder on this machine.
 import { createInterface } from 'node:readline/promises';
 import { existsSync, realpathSync } from 'node:fs';
@@ -17,7 +17,7 @@ export interface Options {
   draft: boolean;             // --draft: open the PR as a draft
 }
 
-export interface Scope { repo: string; basis: 'fixture' | 'flag' | 'prompt'; at: string }
+export interface Scope { repo: string; basis: 'fixture' | 'flag' | 'prompt' | 'site'; at: string }
 
 function flag(argv: string[], name: string): string | undefined {
   const i = argv.findIndex((a) => a === `--${name}` || a.startsWith(`--${name}=`));
@@ -67,10 +67,11 @@ export function isFixture(o: Options): boolean {
 export async function confirmScope(o: Options, ask = defaultAsk): Promise<Scope> {
   const at = new Date().toISOString();
   if (isFixture(o)) return { repo: o.repo, basis: 'fixture', at };
+  if (process.env.DOOM_FROM_SITE === '1') return { repo: o.repo, basis: 'site', at };   // started from the local site
   if (o.authorized) return { repo: o.repo, basis: 'flag', at };
   if (!process.stdin.isTTY) throw new Error(`Scope not confirmed for ${o.repo}. Doom tests only repos you own or are authorized to test: pass --authorized (or DOOM_AUTHORIZED=1) to confirm.`);
   const ok = await ask(
-    `\nDoom will boot ${o.repo} in ${o.local ? 'a local process' : 'an isolated Daytona sandbox'} and send concurrent test traffic to that copy only.\n` +
+    `\nDoom will boot ${o.repo} in ${o.local ? 'a copy on this machine' : 'an isolated Daytona sandbox'} and send concurrent test traffic to that copy only.\n` +
     'Do you own this repo or have permission to test it? [y/N] ');
   if (!/^y(es)?$/i.test(ok.trim())) throw new Error('Scope not confirmed. Nothing was booted.');
   return { repo: o.repo, basis: 'prompt', at };
