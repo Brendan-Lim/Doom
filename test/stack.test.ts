@@ -85,3 +85,20 @@ test('no start script: the file that listens is the entry; blank secrets are fil
   assert.deepEqual(s.setup, ['cp .example.env .env', 'npm run migrate']);
   assert.ok(s.env.JWT_SECRET); assert.equal(s.env.SMTP_HOST, undefined);
 });
+
+test('monorepo: workspace packages the app imports from dist are built first, dependencies first', () => {
+  const s = detectStack(tree({
+    'package.json': pkg({ packageManager: 'pnpm@9', scripts: { release: 'bumpp' } }),
+    'pnpm-lock.yaml': '',
+    'packages/crypto/package.json': pkg({ name: '@x/crypto', main: './dist/index.cjs', scripts: { build: 'unbuild' } }),
+    'packages/lib/package.json': pkg({ name: '@x/lib', exports: { '.': { import: './dist/index.mjs' } }, scripts: { build: 'unbuild' }, dependencies: { '@x/crypto': 'workspace:*' } }),
+    'packages/types/package.json': pkg({ name: '@x/types', main: './src/index.ts' }),
+    'packages/app-client/package.json': pkg({ scripts: { dev: 'vite' }, devDependencies: { vite: '5' } }),
+    'packages/app-server/package.json': pkg({ scripts: { dev: 'tsx src/index.ts' }, dependencies: { hono: '4', '@x/lib': 'workspace:*', '@x/types': 'workspace:*' } }),
+    'packages/app-server/src/index.ts': "serve({ fetch: app.fetch, port: Number(process.env.PORT) })",
+  }));
+  assert.equal(s.dir, 'packages/app-server');
+  assert.equal(s.framework, 'hono');
+  assert.deepEqual(s.setup, ['cd ../crypto && pnpm run build', 'cd ../lib && pnpm run build']);
+  assert.match(s.notes.join(' '), /built workspace packages first: @x\/crypto, @x\/lib/);
+});

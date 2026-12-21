@@ -1,6 +1,7 @@
 // Stack detection: from a source-tree snapshot, decide how to boot the app.
 // Pure (no I/O), so it is unit-tested and runs the same for Daytona and local targets.
 // A repo can override any of it with doom.json (at the repo root or in the app folder).
+import { posix } from 'node:path';
 
 export interface Tree { files: string[]; contents: Record<string, string> }
 
@@ -69,6 +70,36 @@ function entryFile(tree: Tree, dir: string, pkg: any): string | undefined {
   if (pkg?.main && inDir.includes(join(dir, String(pkg.main).replace(/^\.\//, '')))) return String(pkg.main).replace(/^\.\//, '');
   const hit = inDir.filter((f) => /\.listen\(\s*[\w.{(]/.test(tree.contents[f])).sort((a, b) => a.split('/').length - b.split('/').length)[0];
   return hit && rel(hit);
+}
+
+/** Sibling packages of this repo that the app imports from their build output (a monorepo with
+ *  "workspace:*" packages): their builds, dependencies first, each run in its own folder. */
+function workspaceBuilds(tree: Tree, dir: string, pkg: any, pm: PackageManager): { cmds: string[]; names: string[] } {
+  const local = new Map<string, { dir: string; pkg: any }>();
+  for (const f of tree.files) {
+    if (!(f === 'package.json' || f.endsWith('/package.json')) || /(^|\/)node_modules\//.test(f)) continue;
+    const d = parentOf(f);
+    if (d === dir) continue;
+    let p: any; try { p = JSON.parse(tree.contents[f] ?? ''); } catch { continue; }
+    if (p?.name) local.set(String(p.name), { dir: d, pkg: p });
+  }
+  const builtEntry = (p: any) => /(^|["/])(dist|build|out)\//.test(JSON.stringify([p.main, p.module, p.exports]));
+  const cmds: string[] = [], names: string[] = [], seen = new Set<string>();
+  const visit = (p: any) => {
+    for (const name of Object.keys(deps(p))) {
+      const w = local.get(name);
+      if (!w || seen.has(name)) continue;
+      seen.add(name);
+      visit(w.pkg);
+      if (w.pkg.scripts?.build && builtEntry(w.pkg)) {
+        const rel = posix.relative(dir || '.', w.dir || '.') || '.';
+        cmds.push(`cd ${rel} && ${pm === 'npm' ? 'npm' : pm} run build`);
+        names.push(name);
+      }
+    }
+  };
+  visit(pkg);
+  return { cmds, names };
 }
 
 /** Score a package.json folder as "the app to boot". Higher is better; <= 0 means not bootable. */
@@ -166,6 +197,12 @@ export function detectStack(tree: Tree, opts: { subdir?: string; port?: number }
     const blank = [...(tree.contents[example] ?? '').matchAll(/^\s*([A-Z0-9_]*(?:SECRET|JWT|COOKIE|SESSION|ENCRYPTION|SALT)[A-Z0-9_]*)\s*=\s*(?:""|'')?\s*$/gm)].map((m) => m[1]);
     for (const k of blank) extra[k] = 'doom-throwaway-secret-0123456789abcdef';
     if (blank.length) notes.push(`made up a value for ${blank.join(', ')}`);
+  }
+
+  // A monorepo app that imports its sibling packages from their build output crashes on start until they are built.
+  if (!cfg.setup) {
+    const ws = workspaceBuilds(tree, dir, pkg, pm);
+    if (ws.cmds.length) { setup.unshift(...ws.cmds); notes.push(`built workspace packages first: ${ws.names.join(', ')}`); }
   }
 
   let build = cfg.build;
