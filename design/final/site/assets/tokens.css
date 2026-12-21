@@ -1,0 +1,12 @@
+/* Doom tokens · Night colourway, chosen by the owner 21 Dec. Red and green mean verdicts; lime is for actions. */
+@font-face{font-family:Archivo;src:url(fonts/Archivo.ttf);font-weight:100 900;font-stretch:62% 125%;font-display:swap}
+@font-face{font-family:Geist;src:url(fonts/Geist.ttf);font-weight:100 900;font-display:swap}
+@font-face{font-family:"Pixelify Sans";src:url(fonts/PixelifySans.ttf);font-weight:400 700;font-display:swap}
+@font-face{font-family:"JetBrains Mono";src:url(fonts/JetBrainsMono.ttf);font-weight:100 800;font-display:swap}
+:root{--canvas:#04190E;--surface:#07261699;--surface:#072616;--surface-2:#0B321E;--hairline:#15482B;--line:#236641;--ink:#F3FFE9;--ink-2:#CBE9D2;--ink-3:#98C4A6;--control:#5F9A76;
+--brand:#1E6B3A;--brand-2:#2F9E58;--lime:#B9FF5E;--paper:#B9FF5E;--paper-ink:#03140B;
+--bad:#FF5A45;--bad-soft:#FF8B7A;--bad-tint:#3B130F;--bad-edge:#7A2A20;--ok:#4DFF94;--ok-soft:#A6FFC8;--ok-tint:#0C4627;--ok-edge:#2A8A52;--warn:#FFD35C;--warn-tint:#39320F;--unknown:#98C4A6;--unknown-tint:#0B321E;
+--replay:#9CD3F5;--replay-tint:#0C2C3A;--replay-edge:#2B617C;
+--font-display:Archivo,system-ui,sans-serif;--font-ui:Geist,system-ui,sans-serif;--font-mono:"JetBrains Mono",ui-monospace,monospace;--display-weight:900;--t-display:clamp(44px,6vw,88px);--t-body:16px;
+--r-badge:0;--r-control:0;--r-card:0;--r-stage:0;--shadow-lift:none;--ease-out:cubic-bezier(.16,1,.3,1);--d-micro:160ms;--d-ui:260ms;--d-focus:520ms}
+@media(prefers-reduced-motion:reduce){:root{--d-micro:0ms;--d-ui:0ms;--d-focus:0ms}}

@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Doom · Run · Brendan-Lim/Doom</title>
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/tokens.css"><link rel="stylesheet" href="assets/base.css"><link rel="stylesheet" href="assets/doom.css">
+<style>
+/* Run workspace. Shell density, 4px badges, mono IDs and one-accent restraint: Linear "midnight precision
+   instrument" (Refero, https://styles.refero.design/style/90ce5883-bb24-4466-93f7-801cd617b0d1, class V).
+   Segmented story progress with pause/step: owner's demo-playback preference. Race visual: assets/barrier.js. */
+body { min-height: 100vh; }
+.top { position: sticky; top: 0; z-index: 20; background: #04190E; border-bottom: 1px solid var(--hairline); }
+.top .row { display: flex; align-items: center; gap: 16px; height: 60px; padding: 0 24px; }
+.top .brand { font-size: 24px; } .top .brand img { width: 24px; height: 24px; }
+.sep { width: 1px; height: 22px; background: var(--hairline); }
+.repo { font: 500 13.5px var(--font-mono); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.repo span { color: var(--ink-3); }
+.grow { flex: 1; }
+.clock { font: 600 13.5px var(--font-mono); color: var(--ink-2); white-space: nowrap; }
+.clock span { color: var(--ink-3); font-weight: 500; }
+.ff { font: 500 11.5px var(--font-mono); color: var(--replay); white-space: nowrap; min-width: 120px; text-align: right; }
+
+/* Segmented story progress (clickable) */
+.story { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; padding: 0 24px 14px; }
+.seg { display: grid; gap: 8px; min-width: 0; text-align: left; background: none; border: 0; padding: 0; color: var(--ink-3); cursor: pointer; font: inherit; }
+.seg .lb { overflow: hidden; }
+.seg .track { height: 3px; background: var(--hairline); border-radius: 2px; overflow: hidden; }
+.seg .fill { display: block; height: 100%; width: 0; background: var(--ink-2); }
+.seg.r .fill { background: var(--bad); } .seg.g .fill { background: var(--ok); }
+.seg .lb { display: flex; gap: 8px; font: 600 12px var(--font-mono); white-space: nowrap; }
+.seg .lb em { font-style: normal; font-weight: 500; color: var(--ink-3); }
+.seg[aria-current="step"] .lb { color: var(--ink); }
+.seg:hover .lb { color: var(--ink-2); }
+
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 400px; min-height: calc(100vh - 140px); }
+.main { padding: 26px 40px 48px; border-right: 1px solid var(--hairline); min-width: 0; }
+.kicker { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-bottom: 14px; }
+.kicker .mono { font-size: 12.5px; color: var(--ink-3); }
+.main h1 { font: 700 clamp(40px, 4.6vw, 68px)/1.04 var(--font-display); letter-spacing: -.03em; max-width: none; text-wrap: balance; }
+.main h1 em { font-style: normal; color: var(--bad); } .main h1 em.ok { color: var(--ok); }
+.main .lede { color: var(--ink-2); font-size: 16.5px; max-width: 64ch; margin: 10px 0 20px; }
+.panel { background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-stage); }
+.view { display: none; } .view.on { display: block; }
+
+/* boot */
+.log { font: 400 13.5px/1.9 var(--font-mono); color: var(--ink-2); padding: 18px 20px; }
+.log div { display: grid; grid-template-columns: 64px 1fr; gap: 12px; }
+.log .t { color: var(--ink-3); } .log b { color: var(--ok); font-weight: 600; }
+.sbx { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--hairline); }
+.sbx div { padding: 16px 20px; border-right: 1px solid var(--hairline); } .sbx div:last-child { border-right: 0; }
+.sbx span { display: block; font: 500 11.5px var(--font-mono); color: var(--ink-3); margin-bottom: 4px; }
+.sbx b { font: 600 15px var(--font-mono); }
+
+/* scout */
+.waiting { display: flex; gap: 14px; align-items: center; padding: 18px 20px; color: var(--ink-2); border-bottom: 1px solid var(--hairline); font-size: 15px; }
+.waiting .mono { color: var(--ink-3); font-size: 12.5px; margin-left: auto; }
+.finds { list-style: none; margin: 0; padding: 0; }
+.finds li { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 12px 20px; border-bottom: 1px solid var(--hairline); }
+.finds li:last-child { border-bottom: 0; }
+.finds .ti { font-size: 15px; } .finds .ev { font: 500 12px var(--font-mono); color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+.finds .empty { color: var(--ink-3); font: 500 13px var(--font-mono); padding: 28px 20px; display: block; }
+
+/* race */
+.race canvas.barrier { display: block; width: 100%; height: 330px; }
+.race-f { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 28px; align-items: center; padding: 18px 20px; border-top: 1px solid var(--hairline); }
+.big { display: grid; gap: 4px; } .big b { font: 700 44px/1 var(--font-mono); letter-spacing: -.04em; color: var(--ink-3); }
+.big b.bad { color: var(--bad); } .big b.ok { color: var(--ok); }
+.big span, .ug .k { font: 500 11.5px var(--font-mono); color: var(--ink-3); }
+.ug { display: grid; gap: 6px; } .ug .units { width: 170px; gap: 2px; }
+.verdict { font-size: 15px; color: var(--ink-2); line-height: 1.5; }
+.verdict b { color: var(--ink); font-weight: 600; }
+
+/* patch */
+.reason { padding: 18px 20px; border-bottom: 1px solid var(--hairline); font-size: 15.5px; color: var(--ink-2); line-height: 1.55; }
+.reason code, .dec code { font: 500 .88em var(--font-mono); color: var(--ink); background: var(--surface-2); padding: 1px 5px; border-radius: 3px; }
+.diffh { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 20px; border-bottom: 1px solid var(--hairline); font: 500 12.5px var(--font-mono); color: var(--ink-3); }
+pre.diff { margin: 0; padding: 12px 0; font: 400 12.5px/1.7 var(--font-mono); color: var(--ink-2); }
+pre.diff span { display: block; padding: 0 16px 0 4.4ch; text-indent: -2ch; white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.diff .a { background: rgba(61,255,138,.07); color: #C9F5DA; } pre.diff .a::before { content: "+ "; color: var(--ok); }
+pre.diff .d { background: rgba(255,74,61,.08); color: #F3C2BD; } pre.diff .d::before { content: "− "; color: var(--bad); }
+pre.diff .c::before { content: "  "; }
+
+/* auth check */
+.enum { padding: 28px 20px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 28px; align-items: center; }
+
+/* result */
+.res { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr); gap: 24px; align-items: center; padding: 22px 20px; border-bottom: 1px solid var(--hairline); }
+.res:last-child { border-bottom: 0; }
+.rl b { display: block; font-size: 14px; margin-bottom: 4px; } .rl span { color: var(--ink-3); font-size: 14px; }
+.pair { display: flex; gap: 18px; align-items: flex-end; } .pair > div { display: grid; gap: 6px; } .pair .k { font: 500 11.5px var(--font-mono); color: var(--ink-3); }
+.pair .units { width: 150px; gap: 2px; } .pair .to { font: 400 22px var(--font-mono); color: var(--ink-3); padding-bottom: 28px; }
+@media (max-width: 700px) { .res { grid-template-columns: 1fr; gap: 14px; } .pair .units { width: 118px; } }
+/* done banner */
+.done { display: none; margin-top: 22px; padding: 18px 20px; border: 1px solid var(--ok-edge); background: var(--ok-tint); border-radius: var(--r-stage); align-items: center; gap: 18px; }
+.done.on { display: flex; }
+.done p { margin: 0; flex: 1; color: var(--ink); font-size: 16px; } .done p b { color: var(--ok); }
+
+/* side: planner + board */
+.side { padding: 24px 22px 40px; display: grid; gap: 28px; align-content: start; }
+.side h2 { font: 700 13px var(--font-mono); color: var(--ink-3); letter-spacing: .02em; margin-bottom: 12px; display: flex; justify-content: space-between; }
+.decs { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.dec { padding: 12px 0; border-top: 1px solid var(--hairline); font-size: 14px; line-height: 1.5; color: var(--ink-2); }
+.dec .h { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; font: 500 11.5px var(--font-mono); color: var(--ink-3); }
+.dec .tool { font: 600 11.5px var(--font-mono); color: var(--ink); background: var(--surface-2); border: 1px solid var(--line); padding: 1px 6px; border-radius: 3px; }
+.dec.new { animation: in var(--d-focus) var(--ease-out); }
+@keyframes in { from { opacity: 0; transform: translateY(6px); } }
+.dec p { margin: 0; text-wrap: pretty; } .dec code, .reason code { white-space: nowrap; }
+.att .chip { display: inline-flex; font-size: 11.5px; }
+.att span.chip.bad { color: var(--bad-soft); } .att span.chip.ok { color: var(--ok); } .att span.chip.unk { color: var(--ink-2); }
+.board { display: grid; gap: 8px; }
+.att { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-card); }
+.att b { font: 600 13px var(--font-mono); } .att span { display: block; font-size: 12.5px; color: var(--ink-3); }
+.sev { display: flex; gap: 6px; flex-wrap: wrap; }
+details.raw summary { cursor: pointer; font: 600 12.5px var(--font-mono); color: var(--ink-3); }
+details.raw .log { padding: 10px 0 0; font-size: 12px; line-height: 1.7; max-height: 260px; overflow: auto; }
+
+.sh { display: none; } .log div span:last-child { min-width: 0; overflow-wrap: anywhere; } .verdict code { overflow-wrap: anywhere; }
+@media (max-width: 1240px) { .top .repo span, .top .ff { display: none; } }
+@media (max-width: 1000px) { .top .repo, .top .sep { display: none; } }
+@media (max-width: 860px) { .seg .lb em { display: none; } }
+@media (max-width: 1100px) {
+  .layout { grid-template-columns: minmax(0, 1fr); } .main { border-right: 0; border-bottom: 1px solid var(--hairline); }
+}
+@media (max-width: 350px) { .pair { gap: 10px !important; } .pair .units { width: 104px !important; } }
+@media (max-width: 700px) {
+  .sh { display: inline; } .lg { display: none; } .enum { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 22px 18px; } .diffh { flex-wrap: wrap; gap: 2px 14px; } .log { padding: 14px; }
+  .top .row { padding: 10px 14px; gap: 8px 10px; height: auto; flex-wrap: wrap; } .top .sep, .top .ff, .top .repo, .top .grow { display: none; }
+  .top .chip { margin-right: auto; } .top .clock { order: 5; flex: 1; } .top .ctlbar { order: 6; }
+  .story { padding: 0 14px 12px; gap: 4px; } .seg .lb em { display: none; } .seg .lb { font-size: 10.5px; }
+  .main { padding: 24px 16px 32px; } .side { padding: 20px 16px 32px; }
+  .race canvas.barrier { height: 280px; }
+  .race-f { grid-template-columns: auto auto; gap: 16px; } .race-f .verdict { grid-column: 1 / -1; }
+  .big b { font-size: 34px; } .ug .units { width: 126px; }
+  .finds li { grid-template-columns: 94px minmax(0, 1fr); padding: 12px 14px; } .finds .ev { display: none; }
+  .sbx { grid-template-columns: 1fr; } .sbx div { border-right: 0; border-bottom: 1px solid var(--hairline); }
+  .log div { grid-template-columns: 52px 1fr; }
+  .done { flex-direction: column; align-items: flex-start; }
+  .ctlbar .btn.sm { padding: 0 9px; }
+}
+.side h2 { font: 700 13px var(--font-mono) !important; font-stretch: 100% !important; text-transform: none; letter-spacing: 0 !important; }
+</style></head>
+<body>
+<header class="top">
+  <div class="row">
+    <a class="brand" href="index.html"><img src="assets/knight.svg" alt="" width="24" height="24">doom</a>
+    <span class="sep"></span>
+    <span class="repo">Brendan-Lim/Doom <span>· target-app · main</span></span>
+    <span class="chip replay" id="mode"><i></i>Recorded run · 19 Dec</span>
+    <span class="grow"></span>
+    <span class="ff" id="ff" aria-live="off"></span>
+    <span class="clock" id="clock">0:00 <span>/ 1:25</span></span>
+    <div class="ctl ctlbar" style="display:flex;gap:6px"><button class="btn ghost sm" id="pause" type="button" aria-pressed="false">Pause</button><button class="btn ghost sm" id="skip" type="button">Skip to result</button></div>
+  </div>
+  <nav class="story" id="story" aria-label="Run stages"></nav>
+</header>
+
+<div class="layout">
+  <main class="main">
+    <div class="kicker"><span class="chip unk" id="stchip"><i></i>Booting</span><span class="mono" id="stwhen"></span></div>
+    <h1 id="title">Booting a private copy of the app</h1>
+    <p class="lede" id="lede"></p>
+
+    <section class="view panel" data-v="boot">
+      <div class="log" id="bootlog"></div>
+      <div class="sbx"><div><span>Sandbox</span><b>Daytona · target</b></div><div><span>Started by</span><b>npm start · port 3000</b></div><div><span>Network after install</span><b>outbound blocked</b></div></div>
+    </section>
+
+    <section class="view panel" data-v="scout">
+      <div class="waiting" id="scoutwait"><span class="chip unk"><i></i>Qwen flash</span>Reading the client bundle <code class="mono">/app.js</code><span class="mono" id="scoutn"></span></div>
+      <ul class="finds" id="finds"></ul>
+    </section>
+
+    <section class="view panel race" data-v="race">
+      <canvas class="barrier" id="cv" role="img" aria-label="Nine attacker sandboxes each send six requests to the voucher endpoint at the same instant."></canvas>
+      <div class="race-f">
+        <div class="big"><b id="rn">0</b><span>redemptions · expected 1</span></div>
+        <div class="ug"><div class="units" id="units" aria-hidden="true"></div><span class="k">1 square = 1 request · 9 sandboxes × 6</span></div>
+        <p class="verdict" id="verdict" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <section class="view panel" data-v="patch">
+      <div class="reason" id="reason"></div>
+      <div class="diffh"><span id="difffile"></span><span id="diffmeta"></span></div>
+      <pre class="diff" id="diff" tabindex="0" aria-label="Patch written by Qwen"></pre>
+    </section>
+
+    <section class="view panel" data-v="enum">
+      <div class="enum"><div class="big"><b id="en" class="ok">0</b><span>user records readable</span></div>
+        <p class="verdict">Doom walked <code class="mono">GET /api/users/:id</code> without a login token. <b>No record came back.</b> This check ran once, after the patch; in an earlier recorded run the same walk read 25 records before the fix.</p></div>
+    </section>
+
+    <section class="view panel" data-v="result">
+      <div class="res"><div class="rl"><b class="mono">race-voucher</b><span>One-time voucher, 54 requests at once</span></div>
+        <div class="pair"><div><div class="units" data-n="54" data-s="red"></div><span class="k">before · 54</span></div><span class="to">→</span><div><div class="units" data-n="54" data-s="after"></div><span class="k">after · 1</span></div></div></div>
+      <div class="res"><div class="rl"><b class="mono">enum-idor</b><span>Walk user IDs without logging in</span></div>
+        <div class="pair"><div class="big"><b class="ok">0</b><span>records readable after the patch</span></div></div></div>
+      <div class="res"><div class="rl"><b class="mono">scout leads</b><span>Leads from the scout. Only the two attacks above were run</span></div>
+        <div class="sev" id="sev2"></div></div>
+    </section>
+
+    <div class="done" id="done"><p><b>Green.</b> One patch. Proven by the same 54 users. Your live site never saw a request.</p><a class="btn primary" href="report.html">See the proof report <svg viewBox="0 0 21 18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M0 9H20.1M12.1 1L20.1 9L12.1 17"/></svg></a></div>
+  </main>
+
+  <aside class="side" aria-label="Planner and findings board">
+    <section><h2><span>Planner · Qwen max</span><span id="decn">0</span></h2><ol class="decs" id="decs" reversed></ol></section>
+    <section><h2><span>Board</span></h2>
+      <div class="board">
+        <div class="att"><div><b>race-voucher</b><span>Starbucks gift cards, 2015</span></div><span class="chip unk" id="a-race"><i></i>not run</span></div>
+        <div class="att"><div><b>enum-idor</b><span>Optus, 2022</span></div><span class="chip unk" id="a-enum"><i></i>not run</span></div>
+        <div class="sev" id="sev"></div>
+      </div>
+    </section>
+    <details class="raw"><summary>Raw event log</summary><div class="log" id="raw"></div></details>
+  </aside>
+</div>
+
+<script src="assets/ui.js"></script><script src="assets/run-data.js"></script><script src="assets/barrier.js"></script>
+<script>
+const R = window.RUN, $ = (id) => document.getElementById(id), END = 84.5;
+const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+// the recording cuts reasons at 300 characters: end on a whole word. Paths show as file:line, full path on hover.
+const whole = (s) => (s.length < 300 ? s : s.replace(/[\s,;:(]+\S*$/, "") + "…");
+const cite = (s) => esc(whole(s)).replace(/(`[^`]+`)/g, (m) => `<code>${m.slice(1, -1)}</code>`).replace(/[\w./-]+\/([\w-]+\.js:\d+(?:-\d+)?)/g, '<code title="$&">$1</code>');
+
+// Stages: real start/end times from the recorded events
+const ST = [
+  { k: "boot", v: "boot", label: "Boot", a: 0, b: 6.1, chip: ["unk", "Booting"], title: "Spinning up a private copy", lede: "Fresh Daytona sandbox. Clone, install, start. Every request in this run hits this copy and nothing else." },
+  { k: "scout", v: "scout", label: "Read", a: 6.1, b: 30.8, chip: ["unk", "Reading"], title: "Reading everything the app gives away", lede: "Qwen flash tears through the client bundle: secrets, hidden routes, ID patterns, fragile handlers. Every lead lands on the board." },
+  { k: "race", v: "race", label: "Race ×54", a: 30.8, b: 39.7, cls: "r", chip: ["bad", "Attacking"], title: "54 users. One voucher. <em>Same instant.</em>", lede: "The read found the promo code XMAS50 in the bundle. Now 9 sandboxes fire 6 requests each at one start time." },
+  { k: "patch", v: "patch", label: "Patch", a: 39.7, b: 62.3, chip: ["unk", "Patching"], title: "Broken. Now Qwen fixes it.", lede: "The planner points at the exact line. Qwen max rewrites the handler, Doom applies it in the sandbox and restarts the app." },
+  { k: "rerun", v: "race", label: "Re-run", a: 62.3, b: 70.9, cls: "g", chip: ["ok", "Re-running"], title: "Same crowd. <em class=\"ok\">Patched app.</em>", lede: "Identical race, fired at the fixed copy. One redemption is allowed. Let's see." },
+  { k: "enum", v: "enum", label: "Auth check", a: 70.9, b: END, cls: "g", chip: ["ok", "Checking"], title: "Can a stranger read anyone's profile?", lede: "Next attack, picked by the planner: walk the user IDs one by one, no login." },
+];
+$("story").innerHTML = ST.map((s, i) => `<button class="seg ${s.cls || ""}" type="button" data-i="${i}"><span class="track"><span class="fill"></span></span><span class="lb"><span class="lg">${s.label}</span><span class="sh">${s.label.split(" ")[0]}</span><em>${Math.round(s.a)} s</em></span></button>`).join("");
+const segs = [...document.querySelectorAll(".seg")];
+
+// side panel: decisions, findings, raw log
+const rawHTML = () => R.events.map((e) => `<div><span class="t">${e.t.toFixed(1)} s</span><span>${esc(e.agent)} · ${esc(e.msg)}</span></div>`).join("");
+document.querySelectorAll("[data-v=result] .units").forEach((u) => { const n = +u.dataset.n, st = u.dataset.s; u.innerHTML = Array.from({ length: n }, (_, i) => `<b class="${st === "red" ? "red" : i ? "rejected" : "ok"}"></b>`).join(""); });
+const sevChip = (s) => (s === "critical" || s === "high" ? "bad" : s === "medium" ? "warn" : "unk");
+const scoutF = R.findings.filter((f) => f.agent === "scout");
+const evtext = (e) => e.value ? `${e.location} = ${e.value}` : e.route || e.location || e.file;
+
+// race visual
+const units = $("units"); units.innerHTML = "<b></b>".repeat(54); const cells = [...units.children];
+const bar = new Barrier($("cv"), { note: "voucher XMAS50\nlimit: 1 use", onHit: ({ index, kind, total }) => { cells[index].className = kind === "red" ? "red" : kind; $("rn").textContent = total; $("rn").className = kind === "red" ? "bad" : "ok"; } });
+let raceShown = null; // "red-armed" | "red-done" | "green-armed" | "green-done"
+
+// diff excerpt: the voucher fix hunk, verbatim from the recorded patch
+(() => { const L = R.patch.diff.split("\n"); const a = L.findIndex((l) => l.includes("FIX 1")), b = L.findIndex((l, i) => i > a && /^[+ -]\/\/ --- FIX 2/.test(l));
+  const body = L.slice(Math.max(0, a - 1), b > 0 ? b : a + 40);
+  $("diff").innerHTML = body.map((l) => `<span class="${l[0] === "+" ? "a" : l[0] === "-" ? "d" : "c"}">${esc(l.slice(1)) || " "}</span>`).join("");
+  $("difffile").textContent = R.patch.file + " · voucher fix (excerpt)";
+  const adds = R.patch.diff.split("\n").filter((l) => l[0] === "+" && !l.startsWith("+++")).length, dels = R.patch.diff.split("\n").filter((l) => l[0] === "-" && !l.startsWith("---")).length;
+  $("diffmeta").textContent = `+${adds} −${dels} · Qwen · attempt ${R.patch.attempt} · ${R.patch.status}`; })();
+
+let t = 0, playing = true, raf = 0, last = 0, cur = -1;
+function stageAt(x) { return Math.max(0, ST.findIndex((s, i) => x >= s.a && (x < s.b || i === ST.length - 1))); }
+function render(animate) {
+  const i = stageAt(t), s = ST[i];
+  segs.forEach((g, k) => { g.querySelector(".fill").style.width = (t >= ST[k].b ? 100 : t <= ST[k].a ? 0 : ((t - ST[k].a) / (ST[k].b - ST[k].a)) * 100) + "%"; g.toggleAttribute("aria-current", k === i); if (k === i) g.setAttribute("aria-current", "step"); });
+  $("clock").innerHTML = `${fmt(t >= END ? Math.ceil(END) : t)} <span>/ ${fmt(Math.ceil(END))}</span>`;
+  const fin = t >= END - 0.001, vk = fin ? "result" : s.v;
+  if ((fin ? 99 : i) !== cur) { cur = fin ? 99 : i; document.querySelectorAll(".view").forEach((v) => v.classList.toggle("on", v.dataset.v === vk));
+    $("stchip").className = "chip " + s.chip[0]; $("stchip").innerHTML = `<i></i>${s.chip[1]}`; $("title").innerHTML = s.title; $("lede").textContent = s.lede; $("stwhen").textContent = `${s.a.toFixed(1)}–${s.b.toFixed(1)} s of the recorded run`;
+    if (fin) { $("stchip").className = "chip ok"; $("stchip").innerHTML = "<i></i>Done"; $("title").innerHTML = 'Broken in 36 s. <em class="ok">Green in 85.</em>'; $("lede").textContent = "54 redemptions of a one-time voucher became 1. A stranger reads 0 profiles. One Qwen patch, proven by the same crowd. Ready to ship as a pull request."; $("stwhen").textContent = "84.5 s · 2 rounds · 1 patch"; } }
+  // boot log
+  $("bootlog").innerHTML = R.events.filter((e) => e.agent === "orchestrator" && e.t <= Math.min(t, 6)).map((e) => `<div><span class="t">${e.t.toFixed(1)} s</span><span>${esc(e.msg).replace("target up", "<b>target up</b>")}</span></div>`).join("") || `<div><span class="t">0.0 s</span><span>starting…</span></div>`;
+  // scout
+  const shown = scoutF.filter((f) => f.t <= t);
+  $("scoutwait").style.display = shown.length ? "none" : ""; $("scoutn").textContent = t < 27.3 && t > 6.1 ? `${(t - 6.1).toFixed(0)} s` : "";
+  $("finds").innerHTML = shown.length ? shown.map((f) => `<li><span class="chip ${sevChip(f.severity)}"><i></i>${f.severity}</span><span class="ti">${esc(f.title)}</span><span class="ev">${esc(evtext(f.evidence) || "")}</span></li>`).join("") : "";
+  // planner decisions
+  const ds = R.decisions.filter((d) => d.t <= t); const ol = $("decs");
+  if (ol.children.length !== ds.length) { ol.innerHTML = ds.slice().reverse().map((d, k) => `<li class="dec ${k === 0 && animate ? "new" : ""}"><div class="h"><span class="tool">${d.tool}</span>${d.t.toFixed(1)} s · round ${d.round}</div><p>${cite(d.reason)}</p></li>`).join(""); $("decn").textContent = ds.length; }
+  // board
+  const ra = t >= 67.2 ? ["ok", "green · 1 vs 1"] : t >= 36.2 ? ["bad", "red · 54 vs 1"] : t >= 31.3 ? ["unk", "running"] : ["unk", "not run"];
+  $("a-race").className = "chip " + ra[0]; $("a-race").innerHTML = `<i></i>${ra[1]}`;
+  const ea = t >= 80 ? ["ok", "green · 0 read"] : t >= 70.9 ? ["unk", "running"] : ["unk", "not run"];
+  $("a-enum").className = "chip " + ea[0]; $("a-enum").innerHTML = `<i></i>${ea[1]}`;
+  const cnt = {}; shown.forEach((f) => (cnt[f.severity] = (cnt[f.severity] || 0) + 1)); if (t >= 36.2) cnt.critical = (cnt.critical || 0) + 1;
+  $("sev").innerHTML = ["critical", "high", "medium", "low"].filter((k) => cnt[k]).map((k) => `<span class="chip ${sevChip(k)}"><i></i>${cnt[k]} ${k}</span>`).join("") || `<span class="mono muted" style="font-size:12px">No findings yet</span>`; $("sev2").innerHTML = $("sev").innerHTML;
+  // patch
+  const pd = R.decisions.find((d) => d.tool === "propose_patch"); $("reason").innerHTML = `<span class="chip unk" style="margin-right:8px"><i></i>planner</span>${cite(pd.reason)}`;
+  $("diff").style.opacity = t >= 58.4 ? 1 : 0.35; $("diffmeta").style.visibility = t >= 58.4 ? "visible" : "hidden";
+  // race state machine (red round 30.8–39.7, green 62.3–70.9)
+  if (s.k === "race" || s.k === "rerun") {
+    const red = s.k === "race", fire = red ? 31.3 : 62.5, verdictT = red ? 36.2 : 67.2;
+    const want = t < fire ? "armed" : "fired"; const key = (red ? "red-" : "green-") + want;
+    if (raceShown !== key) {
+      if (want === "armed") { bar.reset(); cells.forEach((c) => (c.className = "")); $("rn").textContent = "0"; $("rn").className = ""; bar.label = "armed"; bar.draw(); }
+      else { if (!raceShown || !raceShown.endsWith("armed") || raceShown[0] !== (red ? "r" : "g")) { bar.reset(); cells.forEach((c) => (c.className = "")); }
+        if (animate && Math.abs(t - fire) < 1.5) bar.release(red ? "red" : "green"); else { bar.finish(red ? "red" : "green", true); } }
+      raceShown = key; }
+    $("verdict").innerHTML = t < fire ? `Armed. All 54 requests wait for <b>START_AT</b>.` : t < verdictT ? "Fired. Asking the app how many times the voucher was used…"
+      : red ? `<b>54 of 54</b> redeemed the same one-time voucher. Expected 1. <span class="chip bad"><i></i>red</span>` : `<b>1 of 54</b> redeemed. The other 53 were turned away. <span class="chip ok"><i></i>green</span>`;
+  } else raceShown = null;
+  $("done").classList.toggle("on", t >= END);
+}
+function seek(x, animate) { t = Math.max(0, Math.min(END, x)); render(animate); }
+// playback: real pace while things happen; model-time waits (> 2.5 s to the next event) fast-forward at 8× and say so
+const times = [...new Set(R.events.map((e) => e.t).concat([31.3, 36.2, 62.5, 67.2, END]))].sort((a, b) => a - b);
+function step(now) {
+  raf = 0; const dt = Math.min(0.05, (now - last) / 1000); last = now; if (!playing) return;
+  const next = times.find((x) => x > t + 0.01) ?? END, prev = [...times].reverse().find((x) => x <= t) ?? 0;
+  const ff = next - t > 2.5 && t - prev > 1.2; $("ff").textContent = ff ? "▸▸ 8× · waiting on Qwen" : "";
+  const before = t; seek(t + dt * (ff ? 8 : 1), true);
+  if (t >= END) { playing = false; $("pause").disabled = true; $("ff").textContent = ""; return; }
+  raf = requestAnimationFrame(step);
+}
+function play() { if (!raf && t < END) { playing = true; last = performance.now(); raf = requestAnimationFrame(step); } }
+$("pause").onclick = () => { playing = !playing; $("pause").setAttribute("aria-pressed", !playing); $("pause").textContent = playing ? "Pause" : "Resume"; bar.pause(!playing); if (playing) play(); };
+$("skip").onclick = () => { playing = false; cancelAnimationFrame(raf); raf = 0; $("pause").disabled = true; $("ff").textContent = ""; seek(END, false); };
+segs.forEach((g) => (g.onclick = () => { const s = ST[+g.dataset.i]; seek(s.a + 0.01, false); if (!playing) { playing = true; $("pause").textContent = "Pause"; $("pause").setAttribute("aria-pressed", false); } $("pause").disabled = false; bar.pause(false); play(); }));
+document.querySelector("details.raw").addEventListener("toggle", (e) => { $("raw").innerHTML = e.target.open ? rawHTML() : ""; if (e.target.open && playing) $("pause").click(); });
+
+const q = new URLSearchParams(location.search), jump = q.get("t") ?? (location.hash === "#enum" ? 70.95 : null);
+(document.fonts ? document.fonts.ready : Promise.resolve()).then(() => {
+  if (q.get("end") === "1" || DS.reduced()) { $("skip").click(); }
+  else if (jump !== null) { seek(+jump, false); if (q.get("hold") === "1") { playing = false; $("pause").textContent = "Resume"; $("pause").setAttribute("aria-pressed", true); } else play(); }
+  else { seek(0, false); play(); }
+  window.__ready = true;
+});
+</script></body></html>

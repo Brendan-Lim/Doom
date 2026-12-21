@@ -1,0 +1,596 @@
+{
+ "date": "2026-12-20T17:23:19.456Z",
+ "tool": "Playwright 1.65.1 · Chromium headless",
+ "scope": "DOM/AX-tree observable checks; not a screen-reader or user test",
+ "summary": {
+  "pass": 18,
+  "fail": 0,
+  "info": 0
+ },
+ "results": [
+  {
+   "area": "layout",
+   "name": "42 page×viewport loads: no overflow, no errors, all controls named (DOM + AX tree)",
+   "pass": true,
+   "detail": "all clean"
+  },
+  {
+   "area": "contrast",
+   "name": "sampled text (294 elements; 1 faded and 24 on gradients not judged)",
+   "pass": true,
+   "detail": "no failures"
+  },
+  {
+   "area": "motion",
+   "name": "every page loads under prefers-reduced-motion without errors",
+   "pass": true,
+   "detail": "ok"
+  },
+  {
+   "area": "home",
+   "name": "one screen at 1920x1080",
+   "pass": true,
+   "detail": {
+    "y": 0,
+    "form": true,
+    "hit": false
+   }
+  },
+  {
+   "area": "home",
+   "name": "one screen at 1440x900",
+   "pass": true,
+   "detail": {
+    "y": 0,
+    "form": true,
+    "hit": false
+   }
+  },
+  {
+   "area": "home",
+   "name": "one screen at 1280x680",
+   "pass": true,
+   "detail": {
+    "y": 0,
+    "form": true,
+    "hit": false
+   }
+  },
+  {
+   "area": "home",
+   "name": "one screen at 1024x700",
+   "pass": true,
+   "detail": {
+    "y": 0,
+    "form": true,
+    "hit": false
+   }
+  },
+  {
+   "area": "home",
+   "name": "one screen at 820x1180",
+   "pass": true,
+   "detail": {
+    "y": 0,
+    "form": true,
+    "hit": false
+   }
+  },
+  {
+   "area": "home",
+   "name": "one screen at 390x844",
+   "pass": true,
+   "detail": {
+    "y": 0,
+    "form": true,
+    "hit": false
+   }
+  },
+  {
+   "area": "home",
+   "name": "one screen at 390x664",
+   "pass": true,
+   "detail": {
+    "y": 0,
+    "form": true,
+    "hit": false
+   }
+  },
+  {
+   "area": "home",
+   "name": "one screen at 375x667",
+   "pass": true,
+   "detail": {
+    "y": 0,
+    "form": true,
+    "hit": false
+   }
+  },
+  {
+   "area": "home",
+   "name": "one screen at 360x640",
+   "pass": true,
+   "detail": {
+    "y": 0,
+    "form": true,
+    "hit": false
+   }
+  },
+  {
+   "area": "home",
+   "name": "rapid app switching ends fixed on the last one",
+   "pass": true,
+   "detail": "every edit kept"
+  },
+  {
+   "area": "nav",
+   "name": "header pages scroll, Back works, logo goes home",
+   "pass": true,
+   "detail": {
+    "out": [
+     true,
+     true,
+     true,
+     true
+    ],
+    "b": "proof",
+    "h": "home"
+   }
+  },
+  {
+   "area": "proof",
+   "name": "cards are clean and open the recorded run",
+   "pass": true,
+   "detail": "run.html"
+  },
+  {
+   "area": "home",
+   "name": "submitting offers the recorded run",
+   "pass": true
+  },
+  {
+   "area": "run",
+   "name": "run → report → home",
+   "pass": true
+  },
+  {
+   "area": "run",
+   "name": "re-run stage shows 1 redeemed",
+   "pass": true,
+   "detail": "1"
+  }
+ ],
+ "sections": {
+  "layout": [
+   {
+    "page": "index.html",
+    "vp": "1920x1080",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "index.html",
+    "vp": "1440x900",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "index.html",
+    "vp": "1280x800",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "index.html",
+    "vp": "820x1180",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "index.html",
+    "vp": "390x844",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "index.html",
+    "vp": "320x640",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "index.html#problem",
+    "vp": "1920x1080",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "index.html#problem",
+    "vp": "1440x900",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "index.html#problem",
+    "vp": "1280x800",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "index.html#problem",
+    "vp": "820x1180",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "index.html#problem",
+    "vp": "390x844",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "index.html#problem",
+    "vp": "320x640",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "index.html#how",
+    "vp": "1920x1080",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "index.html#how",
+    "vp": "1440x900",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "index.html#how",
+    "vp": "1280x800",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "index.html#how",
+    "vp": "820x1180",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "index.html#how",
+    "vp": "390x844",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "index.html#how",
+    "vp": "320x640",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "index.html#proof",
+    "vp": "1920x1080",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "index.html#proof",
+    "vp": "1440x900",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "index.html#proof",
+    "vp": "1280x800",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "index.html#proof",
+    "vp": "820x1180",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "index.html#proof",
+    "vp": "390x844",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "index.html#proof",
+    "vp": "320x640",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "index.html#safety",
+    "vp": "1920x1080",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "index.html#safety",
+    "vp": "1440x900",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "index.html#safety",
+    "vp": "1280x800",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "index.html#safety",
+    "vp": "820x1180",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "index.html#safety",
+    "vp": "390x844",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "index.html#safety",
+    "vp": "320x640",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "run.html",
+    "vp": "1920x1080",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "run.html",
+    "vp": "1440x900",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "run.html",
+    "vp": "1280x800",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "run.html",
+    "vp": "820x1180",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "run.html",
+    "vp": "390x844",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "run.html",
+    "vp": "320x640",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "report.html",
+    "vp": "1920x1080",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "report.html",
+    "vp": "1440x900",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "report.html",
+    "vp": "1280x800",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "report.html",
+    "vp": "820x1180",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "report.html",
+    "vp": "390x844",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   },
+   {
+    "page": "report.html",
+    "vp": "320x640",
+    "overflowX": 0,
+    "culprits": [],
+    "unnamed": [],
+    "axUnnamed": [],
+    "errors": []
+   }
+  ],
+  "contrast": [
+   {
+    "page": "index.html",
+    "checked": 5,
+    "faded": 0,
+    "gradientBg": 12,
+    "fails": {}
+   },
+   {
+    "page": "index.html#problem",
+    "checked": 38,
+    "faded": 0,
+    "gradientBg": 3,
+    "fails": {}
+   },
+   {
+    "page": "index.html#how",
+    "checked": 49,
+    "faded": 0,
+    "gradientBg": 3,
+    "fails": {}
+   },
+   {
+    "page": "index.html#proof",
+    "checked": 43,
+    "faded": 0,
+    "gradientBg": 3,
+    "fails": {}
+   },
+   {
+    "page": "index.html#safety",
+    "checked": 24,
+    "faded": 0,
+    "gradientBg": 3,
+    "fails": {}
+   },
+   {
+    "page": "run.html",
+    "checked": 43,
+    "faded": 0,
+    "gradientBg": 0,
+    "fails": {}
+   },
+   {
+    "page": "report.html",
+    "checked": 92,
+    "faded": 1,
+    "gradientBg": 0,
+    "fails": {}
+   }
+  ]
+ }
+}
