@@ -9,7 +9,7 @@ const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(
 const short = (v, n = 220) => (v.length <= n ? v : v.slice(0, n).replace(/[\s,;:(]+\S*$/, "") + "…");
 const set = (el, html) => { if (el.__h !== html) { el.__h = html; el.innerHTML = html; } };   // touch the page only when something changed
 const id = (q.get("run") || "").replace(/[^\w-]/g, "");
-let B, live = false, END = 0, t = 0, playing = true, raf = 0, last = 0;
+let B, live = false, END = 0, t = 0, playing = true, raf = 0, last = 0, HL = false, DEMOS = [];
 
 // ---- time ----
 const at = (iso) => (+new Date(iso) - +new Date(B.startedAt)) / 1000;
@@ -69,14 +69,16 @@ function crowdView(f, animate) {
   set($("tries"), tries.map((y) => { const cut = before && y.stage !== "before" ? '<span class="t">patched →</span>' : ""; if (y.stage !== "before") before = false; return `${cut}<span class="t ${y.held === null ? "" : y.held ? "ok" : "bad"}">${name(y)}: ${y.held === null ? "no result" : y.held ? "held" : "broke"}</span>`; }).join("") + (x ? "" : '<span class="t now">next try…</span>'));
 }
 
-const diffLines = (d) => d.trimEnd().split("\n").filter((l) => !/^(diff --git|index |--- |\+\+\+ )/.test(l)).map((l) => `<span class="${l[0] === "+" ? "a" : l[0] === "-" ? "d" : "c"}">${l.startsWith("@@") ? `<i style="font-style:normal;opacity:.6">${esc(l.replace(/^@@.*?@@ ?/, "… "))}</i>` : esc(l.slice(1)) || " "}</span>`).join("");
+const diffLines = (d, cap = 0) => { let L = d.trimEnd().split("\n").filter((l) => !/^(diff --git|index |--- |\+\+\+ )/.test(l));
+  if (cap) L = L.filter((l) => /^[+-]\s*\S/.test(l)); const more = cap && L.length > cap ? L.length - cap : 0; if (more) L = L.slice(0, cap);
+  return L.map((l) => `<span class="${l[0] === "+" ? "a" : l[0] === "-" ? "d" : "c"}">${l.startsWith("@@") ? `<i style="font-style:normal;opacity:.6">${esc(l.replace(/^@@.*?@@ ?/, "… "))}</i>` : esc(l.slice(1)) || " "}</span>`).join("") + (more ? `<span class="c"><i style="font-style:normal;opacity:.6">… ${more} more changed lines in the proof report</i></span>` : ""); };
 function patchView(f) {
   const { p, patch } = f; shown = "";
   if (!patch) { set($("reason"), `<b>${esc(p.why)}</b><br>Qwen is writing the smallest fix for <code>${esc(p.file ?? p.route)}</code>.${p.patches.filter((y) => at(y.t) <= t).length ? " The last try did not hold, so it gets the evidence and goes again." : ""}`); $("diffh").hidden = $("diff").hidden = true; return; }
   const ok = !(patch.status === "failed" && !patch.files.length);
   set($("reason"), ok ? cite(patch.why || patch.error) : `That fix could not be used: ${esc(patch.error)}`);
   $("diffh").hidden = $("diff").hidden = !patch.diff;
-  if (patch.diff) { const L = patch.diff.split("\n"); set($("difffile"), esc(patch.files.join(", "))); set($("diffmeta"), `+${L.filter((l) => l[0] === "+" && !l.startsWith("+++")).length} −${L.filter((l) => l[0] === "-" && !l.startsWith("---")).length} · attempt ${patch.attempt}`); set($("diff"), diffLines(patch.diff)); }
+  if (patch.diff) { const L = patch.diff.split("\n"); set($("difffile"), esc(patch.files.join(", "))); set($("diffmeta"), `+${L.filter((l) => l[0] === "+" && !l.startsWith("+++")).length} −${L.filter((l) => l[0] === "-" && !l.startsWith("---")).length} · attempt ${patch.attempt}`); set($("diff"), diffLines(patch.diff, HL ? 14 : 0)); }
 }
 
 function readView() {
@@ -99,8 +101,8 @@ let curStage = -1;
 function show(animate) {
   const S = stages(), end = over() && t >= END - 0.01;
   let i = S.findIndex((x) => x.a !== null && t >= x.a && t < x.b); if (i < 0) i = S.reduce((m, x, k) => (x.a !== null && t >= x.a ? k : m), 0);
-  document.querySelectorAll(".seg").forEach((g, k) => { const x = S[k], open = x.b === Infinity; g.disabled = live || x.a === null; g.querySelector(".fill").style.width = `${x.a === null || t < x.a ? 0 : t >= x.b ? 100 : open ? 50 : ((t - x.a) / (x.b - x.a)) * 100}%`; if (k === i && !end) g.setAttribute("aria-current", "step"); else g.removeAttribute("aria-current"); set(g.querySelector("em"), x.a === null ? "" : fmt(x.a)); });
-  set($("clock"), over() ? `${fmt(t)} <span>/ ${fmt(END)}</span>` : fmt(t));
+  if (!HL) document.querySelectorAll(".seg").forEach((g, k) => { const x = S[k], open = x.b === Infinity; g.disabled = live || x.a === null; g.querySelector(".fill").style.width = `${x.a === null || t < x.a ? 0 : t >= x.b ? 100 : open ? 50 : ((t - x.a) / (x.b - x.a)) * 100}%`; if (k === i && !end) g.setAttribute("aria-current", "step"); else g.removeAttribute("aria-current"); set(g.querySelector("em"), x.a === null ? "" : fmt(x.a)); });
+  if (!HL) set($("clock"), over() ? `${fmt(t)} <span>/ ${fmt(END)}</span>` : fmt(t));
 
   const statusAt = (p) => { // what the list showed at second t
     if (end) return STATUS[p.status];
@@ -110,7 +112,7 @@ function show(animate) {
   };
   const list = B.promises.filter((p) => end || listed(p) <= t); set($("pn"), list.length ? String(list.length) : "");
   let view, f;
-  if (end) view = "result"; else if (i === 0) view = "boot"; else if (i === 1) view = "read"; else { f = focus(); view = f.view; }
+  if (end) view = "result"; else if (HL && R[shot]?.view) view = R[shot].view; else if (i === 0) view = "boot"; else if (i === 1) view = "read"; else { f = focus(); view = f.view; }
   if (!f?.p && (view === "crowd" || view === "patch")) view = "read";
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("on", v.dataset.v === view));
   set($("board"), list.map((p) => { const st = statusAt(p); return `<div class="att ${f?.p === p && !end ? "cur" : ""}"><div><b>${esc(p.title)}</b><span>${esc(p.route)}</span></div><span class="chip ${st[0]}"><i></i>${st[1]}</span></div>`; }).join("") || `<span class="mono muted" style="font-size:13px">${end ? "Nothing to list." : "Not written yet."}</span>`);
@@ -127,7 +129,7 @@ function show(animate) {
   else if (view === "patch") { H("unk", "Patching", f.patch ? (f.patch.status === "failed" && !f.patch.files.length ? "That fix won't do." : "Here's the fix.") : "Broken. Now Qwen fixes it.", esc(`${f.p.title}: ${f.p.harm}`), f.patch ? "" : "waiting on Qwen"); patchView(f); }
   else { const h = headline(B), bugs = B.promises.filter(isBug); H(h.tone === "bad" ? "bad" : h.tone === "ok" ? "ok" : "unk", B.status === "error" ? "Stopped" : "Done", h.tone === "unk" ? esc(h.text) : `<em class="${h.tone}">${esc(h.text)}</em>`, B.status === "error" ? "This is a real answer too: the report says what Doom tried." : esc(B.story?.what ?? ""), `${fmt(END)} in total`); resultView();
     $("done").className = `done on ${h.tone === "ok" ? "" : h.tone}`;
-    set($("done"), `<p>${bugs.length ? `<b>${s(bugs.length, "bug")}.</b> ${bugs.length === 1 ? "The app was" : "Each was"} fine one at a time and broke at least twice with the crowd${bugs.some((p) => p.attack === "private") ? " (records open to strangers need no crowd)" : ""}. The live site never saw a request.` : B.status === "error" ? "<b>No result.</b> Nothing was sent to a live site." : "<b>Nothing to fix.</b> The same report shows what was tried."}</p><a class="btn primary" href="report.html?run=${id}">See the proof report</a>`); }
+    set($("done"), `<p>${bugs.length ? `<b>${s(bugs.length, "bug")}.</b> ${bugs.length === 1 ? "The app was" : "Each was"} fine one at a time and broke at least twice with the crowd${bugs.some((p) => p.attack === "private") ? " (records open to strangers need no crowd)" : ""}. The live site never saw a request.` : B.status === "error" ? "<b>No result.</b> Nothing was sent to a live site." : "<b>Nothing to fix.</b> The same report shows what was tried."}</p><span class="acts">${next() ? `<a class="btn primary" href="run.html?run=${esc(next().id)}">Next demo: ${esc(label(next()))} →</a>` : ""}<a class="btn ${next() ? "ghost" : "primary"}" href="report.html?run=${id}">See the proof report</a></span>`); }
   if (view !== "result") $("done").classList.remove("on");
 }
 
@@ -144,13 +146,52 @@ function step(now) {
 }
 function play() { if (!raf && t < END) { playing = true; last = performance.now(); raf = requestAnimationFrame(step); } }
 const pauseText = () => { $("pause").setAttribute("aria-pressed", !playing); $("pause").textContent = playing ? "Pause" : "Resume"; bar.pause(!playing); };
-$("pause").onclick = () => { playing = !playing; pauseText(); if (playing) play(); };
-$("skip").onclick = () => { playing = false; cancelAnimationFrame(raf); raf = 0; t = END; $("pause").disabled = true; set($("ff"), ""); show(false); };
+$("pause").onclick = () => { playing = !playing; pauseText(); if (HL) { if (playing) resume(); else hold(); return; } if (playing) play(); };
+$("skip").onclick = () => { if (HL) return go(R.length - 1); playing = false; cancelAnimationFrame(raf); raf = 0; t = END; $("pause").disabled = true; set($("ff"), ""); show(false); };
+
+// ---- highlights: the moments worth watching from the real record, each held long enough to read ----
+const label = (x) => x.title.replace(/^its own /, "").replace(/^\w/, (c) => c.toUpperCase());
+const next = () => { const k = DEMOS.findIndex((x) => x.id === id); return k >= 0 && DEMOS.length > 1 ? DEMOS[(k + 1) % DEMOS.length] : null; };
+let R = [], shot = 0, shotAt = 0, left = 0, timer = 0, tick = 0;
+function reel() {
+  const S = stages(), star = DEMOS.find((x) => x.id === id)?.star, out = [];
+  const p = B.promises.find((y) => y.id === star && isBug(y)) ?? B.promises.find((y) => y.status === "fixed") ?? B.promises.find(isBug);
+  out.push({ label: "Boot", sh: "Boot", t: Math.max(0, (S[1].a ?? END) - 0.2), hold: 3 });
+  if (S[1].a !== null && B.promises.length) out.push({ label: "Break list", sh: "List", t: Math.max(...B.promises.map(listed)) + 0.01, hold: 6, view: "read" });
+  if (p) {
+    const hit = p.tries.find((x) => x.stage === "before" && x.mode === "crowd" && x.held === false), fix = p.patches.filter((x) => x.diff).pop();
+    const clean = p.tries.filter((x) => x.stage !== "before" && x.mode === "crowd" && x.held && (!fix || at(x.t) >= at(fix.t)) && at(x.endT) < END - 0.5), again = clean[1] ?? clean[0];   // the second clean crowd is when Doom calls it fixed
+    if (hit) out.push({ label: `${B.crowd} at once`, sh: "Crowd", t: at(hit.endT) + 0.01, hold: 6.5, cls: "r" });
+    if (fix) out.push({ label: "The fix", sh: "Fix", t: at(fix.t) + 0.01, hold: 7, cls: "g" });
+    if (again) out.push({ label: "Again", sh: "Again", t: at(again.endT) + 0.01, hold: 6, cls: "g" });
+  }
+  out.push({ label: "Result", sh: "End", t: END, hold: 0 });
+  return out;
+}
+const total = () => R.slice(0, -1).reduce((m, x) => m + x.hold, 0), before = (k) => R.slice(0, k).reduce((m, x) => m + x.hold, 0);
+function paint() { // the reel's own bar and clock
+  const done = shot >= R.length - 1, el = done ? total() : before(shot) + Math.min(R[shot].hold, (playing ? (performance.now() - shotAt) / 1000 : R[shot].hold - left));
+  document.querySelectorAll(".seg").forEach((g, k) => { g.querySelector(".fill").style.width = `${k < shot || done ? 100 : k > shot ? 0 : Math.min(100, ((el - before(k)) / (R[k].hold || 1)) * 100)}%`; if (k === shot) g.setAttribute("aria-current", "step"); else g.removeAttribute("aria-current"); });
+  set($("clock"), `${fmt(el)} <span>/ ${fmt(total())}</span>`);
+  if (playing && !done) tick = requestAnimationFrame(paint);
+}
+function go(k) {
+  clearTimeout(timer); cancelAnimationFrame(tick); shot = k; t = R[k].t; shown = ""; show(true);
+  const end = k >= R.length - 1; $("pause").disabled = end; if (end) { playing = false; pauseText(); }
+  left = R[k].hold; if (!end && playing) resume(); else paint();
+}
+function resume() { shotAt = performance.now() - (R[shot].hold - left) * 1000; clearTimeout(timer); timer = setTimeout(() => go(shot + 1), left * 1000); paint(); }
+function hold() { clearTimeout(timer); cancelAnimationFrame(tick); left = Math.max(0, R[shot].hold - (performance.now() - shotAt) / 1000); paint(); }
 
 function start() {
   document.title = `Doom · ${repoName(B)}`;
   set($("repo"), `${esc(repoName(B))} <span>${B.app?.commit ? `· ${esc(B.app.commit.slice(0, 7))}` : ""}</span>`);
-  if (!$("story").children.length) {
+  if (HL && !$("story").children.length) {
+    R = reel(); $("story").style.gridTemplateColumns = `repeat(${R.length}, minmax(0, 1fr))`;
+    $("story").innerHTML = R.map((x, i) => `<button class="seg ${x.cls || ""}" type="button" data-i="${i}"><span class="track"><span class="fill"></span></span><span class="lb"><span class="lg">${x.label}</span><span class="sh">${x.sh}</span><em>${fmt(x.t)}</em></span></button>`).join("");
+    document.querySelectorAll(".seg").forEach((g) => (g.onclick = () => { playing = true; pauseText(); go(+g.dataset.i); }));
+  }
+  if (!HL && !$("story").children.length) {
     $("story").innerHTML = stages().map((x, i) => `<button class="seg ${x.cls || ""}" type="button" data-i="${i}"><span class="track"><span class="fill"></span></span><span class="lb"><span class="lg">${x.label}</span><span class="sh">${x.label.split(" ")[0]}</span><em></em></span></button>`).join("");
     document.querySelectorAll(".seg").forEach((g) => (g.onclick = () => { if (live) return; t = stages()[g.dataset.i].a + 0.05; shown = ""; $("pause").disabled = false; playing = true; pauseText(); show(false); play(); }));
   }
@@ -158,6 +199,11 @@ function start() {
   marks = [...new Set([...B.events.map((e) => at(e.t)), ...B.promises.flatMap((p) => p.tries.map((x) => at(x.endT))), END])].sort((a, b) => a - b);
 }
 
+function demoNav() {
+  const k = DEMOS.findIndex((x) => x.id === id); if (k < 0 || DEMOS.length < 2) return;
+  $("demonav").hidden = false;
+  set($("demonav"), `<span class="dl">${DEMOS.length} demos</span>` + DEMOS.map((x, i) => `<a href="run.html?run=${esc(x.id)}"${i === k ? ' aria-current="page"' : ""}><span>${i + 1}</span>${esc(label(x))}</a>`).join(""));
+}
 function follow() { // live
   live = true; document.body.classList.add("is-live"); $("mode").className = "chip live"; set($("mode"), "<i></i>Live"); $("pause").hidden = $("skip").hidden = true; $("stop").hidden = false;
   const es = new EventSource(`api/runs/${id}/events`);
@@ -173,14 +219,19 @@ function follow() { // live
   await (document.fonts ? document.fonts.ready : 0);
   const get = async (u) => { try { const r = await fetch(u); return r.ok ? await r.json() : null; } catch { return null; } };
   if (!id) { const list = await get("runs/index.json"); if (list?.[0]) return void location.replace(`run.html?run=${list[0].id}`); }
+  DEMOS = (await get("runs/index.json")) ?? [];
   if (q.get("live") === "1") return follow();
   const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   B = (local && (await get(`api/runs/${id}`))) || (await get(`runs/${id}/board.json`));
   if (!B) { set($("title"), "No such run."); set($("lede"), '<a href="index.html#proof">See the recorded runs</a>'); window.__ready = true; return; }
   if (!over()) return follow();
-  start(); set($("mode"), `<i></i>Recorded run · ${new Date(B.startedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`);
-  if (q.get("end") === "1" || DS.reduced()) $("skip").click();
+  HL = !q.has("full") && !q.has("t");
+  END = at(B.endedAt ?? B.updatedAt); start(); demoNav();
+  set($("mode"), `<i></i>${HL ? `Highlights<span class="md"> · ${fmt(END)} run in ${fmt(total())}</span>` : `Recorded run · ${new Date(B.startedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`}`);
+  $("full").hidden = false; $("full").href = HL ? `run.html?run=${id}&full=1` : `run.html?run=${id}`; $("full").innerHTML = HL ? `Full run<span class="md"> (${fmt(END)})</span>` : "Highlights";
+  if (HL) { if (q.get("end") === "1" || DS.reduced()) go(R.length - 1); else go(0); }
+  else if (q.get("end") === "1" || DS.reduced()) $("skip").click();
   else if (q.has("t")) { t = Math.min(END, +q.get("t")); if (q.get("hold") === "1") { playing = false; pauseText(); show(false); } else { show(false); play(); } }
   else { t = 0; show(false); play(); }
-  window.__ready = true; window.__run = { stages, seek: (x) => { playing = false; cancelAnimationFrame(raf); raf = 0; t = x; shown = ""; show(false); }, board: () => B };
+  window.__ready = true; window.__run = { stages, reel: () => R, seek: (x) => { clearTimeout(timer); cancelAnimationFrame(tick); playing = false; cancelAnimationFrame(raf); raf = 0; t = x; shown = ""; show(false); }, board: () => B };
 })();

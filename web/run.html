@@ -18,6 +18,16 @@ body { min-height: 100vh; }
 
 /* Segmented story progress (clickable) */
 .story { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 0 24px 14px; }
+.demonav { display: flex; align-items: center; gap: 6px; padding: 0 24px 12px; flex-wrap: wrap; }
+.demonav[hidden] { display: none; }
+.demonav .dl { font: 600 12px var(--font-mono); color: var(--ink-3); margin-right: 6px; text-transform: uppercase; letter-spacing: .06em; }
+.demonav a { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border: 1px solid var(--line); border-radius: var(--r-badge); font: 600 13.5px var(--font-ui); color: var(--ink-2); text-decoration: none; }
+.demonav a span { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 3px; background: var(--surface-2); font: 700 12px var(--font-mono); color: var(--ink); }
+.demonav a:hover { color: var(--ink); border-color: var(--ink-3); }
+.demonav a[aria-current="page"] { color: var(--paper-ink); background: var(--lime, #B6F35A); border-color: transparent; }
+.demonav a[aria-current="page"] span { background: rgba(0,0,0,.15); color: var(--paper-ink); }
+.done .acts { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 700px) { .demonav { padding: 0 14px 10px; gap: 5px; } .demonav .dl { display: none; } .demonav a { padding: 5px 9px 5px 5px; font-size: 12.5px; gap: 6px; } .done { flex-direction: column; align-items: stretch; } .done .acts { flex-direction: column; justify-content: stretch; } .done .acts .btn { width: 100%; } .done .acts .btn { flex: 1; justify-content: center; } }
 .seg { display: grid; gap: 8px; min-width: 0; text-align: left; background: none; border: 0; padding: 0; color: var(--ink-3); cursor: pointer; font: inherit; }
 .seg .lb { overflow: hidden; }
 .seg .track { height: 3px; background: var(--hairline); border-radius: 2px; overflow: hidden; }
@@ -87,7 +97,7 @@ pre.diff .c::before { content: "  "; }
 .pair .units { width: 150px; gap: 2px; } .pair .to { font: 400 22px var(--font-mono); color: var(--ink-3); padding-bottom: 28px; }
 @media (max-width: 700px) { .res { grid-template-columns: 1fr; gap: 14px; } .pair .units { width: 118px; } }
 /* done banner */
-.done { display: none; margin-top: 22px; padding: 18px 20px; border: 1px solid var(--ok-edge); background: var(--ok-tint); border-radius: var(--r-stage); align-items: center; gap: 18px; }
+.done { display: none; margin: 0 0 22px; padding: 18px 20px; border: 1px solid var(--ok-edge); background: var(--ok-tint); border-radius: var(--r-stage); align-items: center; gap: 18px; }
 .done.on { display: flex; }
 .done p { margin: 0; flex: 1; color: var(--ink); font-size: 16px; } .done p b { color: var(--ok); }
 
@@ -110,6 +120,10 @@ pre.diff .c::before { content: "  "; }
 details.raw summary { cursor: pointer; font: 600 12.5px var(--font-mono); color: var(--ink-3); }
 details.raw .log { padding: 10px 0 0; font-size: 12px; line-height: 1.7; max-height: 260px; overflow: auto; }
 
+@media (max-width: 1240px) { .top .md { display: none; } }
+@media (max-width: 900px) { .top .row { padding: 10px 18px; gap: 8px 10px; height: auto; flex-wrap: wrap; } .top .sep, .top .ff, .top .repo, .top .grow { display: none; } .top .chip { margin-right: auto; } .top .clock { order: 5; flex: 1; } .top .ctlbar { order: 6; } }
+.done .acts .btn { white-space: normal; text-align: center; height: auto; min-height: 44px; padding-top: 10px; padding-bottom: 10px; }
+@media (max-width: 1320px) { .top .repo, .top .sep { display: none; } }
 .sh { display: none; } .log div span:last-child { min-width: 0; overflow-wrap: anywhere; } .verdict code { overflow-wrap: anywhere; }
 @media (max-width: 1240px) { .top .repo span, .top .ff { display: none; } }
 @media (max-width: 1000px) { .top .repo, .top .sep { display: none; } }
@@ -163,8 +177,9 @@ details.raw .log { padding: 10px 0 0; font-size: 12px; line-height: 1.7; max-hei
     <span class="grow"></span>
     <span class="ff" id="ff" aria-live="off"></span>
     <span class="clock" id="clock"></span>
-    <div class="ctl ctlbar" style="display:flex;gap:6px"><button class="btn ghost sm" id="pause" type="button" aria-pressed="false">Pause</button><button class="btn ghost sm" id="skip" type="button">Skip to result</button><button class="btn ghost sm" id="stop" type="button" hidden>Stop</button></div>
+    <div class="ctl ctlbar" style="display:flex;gap:6px"><button class="btn ghost sm" id="pause" type="button" aria-pressed="false">Pause</button><a class="btn ghost sm" id="full" hidden></a><button class="btn ghost sm" id="skip" type="button">Skip to result</button><button class="btn ghost sm" id="stop" type="button" hidden>Stop</button></div>
   </div>
+  <nav class="demonav" id="demonav" aria-label="Demos" hidden></nav>
   <nav class="story" id="story" aria-label="Run stages"></nav>
 </header>
 <div class="layout">
@@ -193,8 +208,8 @@ details.raw .log { padding: 10px 0 0; font-size: 12px; line-height: 1.7; max-hei
       <pre class="diff" id="diff" tabindex="0" aria-label="Patch written by Qwen"></pre>
     </section>
 
-    <section class="view panel" data-v="result" id="result"></section>
     <div class="done" id="done"></div>
+    <section class="view panel" data-v="result" id="result"></section>
   </main>
   <aside class="side" aria-label="Break list and log">
     <section><h2><span>Break list</span><span id="pn"></span></h2><div class="board" id="board"></div></section>

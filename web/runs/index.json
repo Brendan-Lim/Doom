@@ -1,10 +1,10 @@
 [
   {
-    "id": "test-shop",
-    "repo": "https://github.com/Brendan-Lim/Doom",
-    "title": "its own test shop",
-    "about": "Doom's test shop, bugs planted",
-    "star": "p1",
+    "id": "kutt",
+    "repo": "https://github.com/thedevs-network/kutt",
+    "title": "Kutt",
+    "about": "URL shortener, 11k stars",
+    "star": "p4",
     "date": "2026-12-20"
   },
   {
@@ -16,11 +16,11 @@
     "date": "2026-12-20"
   },
   {
-    "id": "kutt",
-    "repo": "https://github.com/thedevs-network/kutt",
-    "title": "Kutt",
-    "about": "URL shortener, 11k stars",
-    "star": "p4",
+    "id": "test-shop",
+    "repo": "https://github.com/Brendan-Lim/Doom",
+    "title": "its own test shop",
+    "about": "Doom's test shop, bugs planted",
+    "star": "p1",
     "date": "2026-12-20"
   }
 ]
