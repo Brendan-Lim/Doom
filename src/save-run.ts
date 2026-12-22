@@ -1,4 +1,5 @@
 // Keep a finished run for the site: npm run save-run -- <run id> --title "Kutt" --about "URL shortener" [--star p1] [--id kutt]
+//   [--demo 3 --pitch "54 guests, one gift" --bad "54 claims, 1 gift" --ok "one gift, one guest"]   make it demo 3 (takes the slot from the run that had it)
 //   npm run save-run -- --refresh      re-render every saved report after a change to src/report.ts
 // Copies the board and its report into web/runs/ and lists it in web/runs/index.json (first in the list = shown first).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -22,5 +23,11 @@ mkdirSync(join(web, id), { recursive: true });
 writeFileSync(join(web, id, 'board.json'), JSON.stringify(b)); writeFileSync(join(web, id, 'report.html'), renderReport(b));
 const index = join(web, 'index.json'), list: any[] = existsSync(index) ? JSON.parse(readFileSync(index, 'utf8')) : [];
 const entry = { id, repo: b.repo, title: opt('title') ?? b.repo.split('/').pop(), about: opt('about'), star: opt('star') ?? b.promises.find(isBug)?.id, date: b.startedAt.slice(0, 10) };
+const slot = Number(opt('demo'));
+if (slot) {
+  if (!(slot >= 1 && slot <= 3) || !opt('pitch') || !opt('bad') || !opt('ok')) { console.error('--demo needs a slot 1 to 3, and --pitch, --bad and --ok (the tile line and the scene\'s two captions).'); process.exit(1); }
+  for (const x of list) if (x.demo?.slot === slot) delete x.demo;
+  (entry as any).demo = { slot, pitch: opt('pitch'), bad: opt('bad'), ok: opt('ok') };
+}
 const at = list.findIndex((x) => x.id === id); if (at >= 0) list[at] = { ...list[at], ...JSON.parse(JSON.stringify(entry)) }; else list.push(entry);
 writeFileSync(index, JSON.stringify(list, null, 2) + '\n'); console.log(`saved as web/runs/${id}`);
