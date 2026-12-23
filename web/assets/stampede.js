@@ -2,7 +2,7 @@
 const T=Object.assign({mode:"right",hz:.40,scale:.74,wide:.56,win:"#BFE3F5",wall:"#FFFDF5",wall2:"#D9D6C6",ground:["#1E6B3A","#1E6B3A"],edge:"#2F8A4F",tuft:["#185A30","#2F8A4F"],shade:"#164D29",line:"#F8F2E4",sky:null,max:6},window.T);
 
 const $=id=>document.getElementById(id),cv=$("cv");let g=cv.getContext("2d");const tag=$("tag"),reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
-const APPS=[{n:"kutt",sign:"#2B59C3",bad:"54 first admins",ok:"one first admin"},{n:"dumbbudget",sign:"#7A4BC2",bad:"53 of 54 entries lost",ok:"all 54 kept"},{n:"test-shop",sign:"#D9772B",bad:"54 used one voucher",ok:"one voucher, one use"}];
+const APPS=[{n:"kutt",sign:"#2B59C3",bad:"54 first admins",ok:"one first admin"},{n:"dumbbudget",sign:"#7A4BC2",bad:"53 of 54 entries lost",ok:"all 54 kept"},{n:"wishlist",sign:"#D9772B",bad:"54 claims, 1 gift",ok:"one gift, one guest"}];
 let bg=null,W,H,px,hz,bx,by,low,cur=0,state="ok",shake=0,swing=0,puffs=[],gen=0,raf=0,last=0,busy=0;const BW=92,BH=66;
 let knight={x:0,y:0,tx:0,f:false},users=[];
 let sig="";function size(){const r=$("scene").getBoundingClientRect();if(!r.width)return;

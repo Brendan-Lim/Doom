@@ -23,13 +23,16 @@ Every number comes from a recorded run in a Daytona sandbox. Replay them on the 
 |---|---|---|---|
 | [DumbBudget](https://github.com/DumbWareio/DumbBudget), an expense tracker | Every saved entry survives | 54 told "saved", 53 lost | all 54 kept |
 | | Edits to different rows stick | 54 told "saved", 52 lost | all 54 kept |
+| [Wishlist](https://github.com/cmintey/wishlist), shared gift lists | One gift, one claimer | 54 guests claimed one gift | 1 |
+| | One registry per person | 54 lists, 1 allowed | 1 |
+| | Every added wish survives | held | |
 | [Kutt](https://github.com/thedevs-network/kutt), a URL shortener | Only one first admin | 54 admins, 1 allowed | 1 |
 | | One domain, one owner · Every click counted · One short address, one owner | held | |
 | Doom's own test shop, bugs planted | One voucher, one redemption | 54 redemptions, 1 allowed | 1 |
 | | Every saved note survives | 54 told "saved", 53 lost | all 54 kept |
 | | Profiles stay private | 25 records read without logging in | 0 |
 
-Records: [DumbBudget](web/runs/dumbbudget/board.json), [Kutt](web/runs/kutt/board.json), [test shop](web/runs/test-shop/board.json). The fixes ran only in Doom's sandbox; they are not merged in those projects.
+Records: [Wishlist](web/runs/wishlist/board.json), [DumbBudget](web/runs/dumbbudget/board.json), [Kutt](web/runs/kutt/board.json), [test shop](web/runs/test-shop/board.json). The fixes ran only in Doom's sandbox; they are not merged in those projects.
 
 "Held" is not a guarantee. In an earlier Kutt run, one crowd out of three did create 54 copies of the same short address. That is one break, not two, so Doom reported it as not proven.
 
