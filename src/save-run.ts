@@ -1,4 +1,5 @@
 // Keep a finished run for the site: npm run save-run -- <run id> --title "Kutt" --about "URL shortener" [--star p1] [--id kutt]
+//   [--void p3 --why "No PIN was set, so the app is open by design."]   a result Doom got wrong: marked not tested, with the reason, in the record and its log
 //   [--demo 3 --pitch "100 guests, one gift" --bad "100 claims, 1 gift" --ok "one gift, one guest"]   make it demo 3 (takes the slot from the run that had it)
 //   npm run save-run -- --refresh      re-render every saved report after a change to src/report.ts
 // Copies the board and its report into web/runs/ and lists it in web/runs/index.json (first in the list = shown first).
@@ -19,6 +20,19 @@ const b = readBoard(join('runs', run, 'board.json'));
 if (b.status !== 'done' && b.status !== 'error') { console.error('That run has not finished.'); process.exit(1); }
 if (b.repo.startsWith('/')) { console.error('That run used a folder on this computer. Save runs of public repos only.'); process.exit(1); }
 const id = (opt('id') ?? b.repo.split('/').pop()!).toLowerCase().replace(/[^a-z0-9-]/g, '-');
+// A result Doom got wrong is corrected in the open: the promise says so, and so does every log line about it.
+const voids = args.flatMap((a, i) => (a === '--void' ? [args[i + 1]] : []));
+if (voids.length && !opt('why')) { console.error('--void needs --why "the reason this result is wrong"'); process.exit(1); }
+for (const v of voids) {
+  const p = b.promises.find((x) => x.id === v); if (!p) { console.error(`No promise ${v} in that run.`); process.exit(1); }
+  const tag = `(corrected after the run: ${opt('why')})`;
+  p.status = 'untested'; (p as { corrected?: boolean }).corrected = true; p.note = `Not a bug. ${opt('why')} Doom got this one wrong; corrected by hand after the run.`;
+  for (const e of b.events) if (e.msg.startsWith(`${v} `) && /BROKE|BROKEN|FIXED|fix \d+ applied/.test(e.msg) && !e.msg.includes('corrected after the run')) e.msg += ` ${tag}`;
+}
+if (voids.length) {
+  const bugs = b.promises.filter(isBug).length, fixed = b.promises.filter((x) => x.status === 'fixed').length, last = [...b.events].reverse().find((e) => e.agent === 'orchestrator' && /bugs? proven|broke|nothing broke/i.test(e.msg));
+  if (last) last.msg = `${bugs} bug${bugs === 1 ? '' : 's'} proven, ${fixed} fixed (after ${voids.length === 1 ? 'one result was' : `${voids.length} results were`} corrected by hand)`;
+}
 mkdirSync(join(web, id), { recursive: true });
 writeFileSync(join(web, id, 'board.json'), JSON.stringify(b)); writeFileSync(join(web, id, 'report.html'), renderReport(b));
 const index = join(web, 'index.json'), list: any[] = existsSync(index) ? JSON.parse(readFileSync(index, 'utf8')) : [];

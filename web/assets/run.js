@@ -23,8 +23,9 @@ function stages() {
 
 /** Everything that has finished or started by second t, for the try or patch on screen. */
 function focus() {
-  const rows = B.promises.flatMap((p) => p.tries.map((x) => ({ p, x, a: at(x.t), b: at(x.endT) }))).sort((m, n) => m.b - n.b);
-  const patches = B.promises.flatMap((p) => p.patches.map((x) => ({ p, x, b: at(x.t) }))).sort((m, n) => m.b - n.b);
+  const real = B.promises.filter((p) => !p.corrected);   // a result corrected after the run is listed, never replayed as a break
+  const rows = real.flatMap((p) => p.tries.map((x) => ({ p, x, a: at(x.t), b: at(x.endT) }))).sort((m, n) => m.b - n.b);
+  const patches = real.flatMap((p) => p.patches.map((x) => ({ p, x, b: at(x.t) }))).sort((m, n) => m.b - n.b);
   const doneTry = rows.filter((r) => r.b <= t).pop(), nextTry = rows.find((r) => r.b > t), donePatch = patches.filter((r) => r.b <= t).pop(), nextPatch = patches.find((r) => r.b > t);
   const hold = doneTry && t - doneTry.b < 2.8;                                     // a result stays long enough to be read
   const st = [...B.statusLog].filter((x) => at(x.t) <= t).pop()?.status;
@@ -93,7 +94,7 @@ function resultView() {
   if (B.status === "error") { const [head, ...rest] = (B.error ?? "").split("\n"); return set($("result"), `<div class="errbox"><p>${esc(head)}</p>${rest.join("\n").trim() ? `<pre>${esc(rest.join("\n").trim())}</pre>` : ""}</div>`); }
   set($("result"), B.promises.map((p) => { const b = crowdBefore(p), a = p.status === "fixed" && crowdAfter(p), mb = metric(p, b), ma = metric(p, a);
     return `<div class="res"><div class="rl"><b>${esc(p.title)}</b><span class="say">${isBug(p) ? esc(p.harm) : esc(p.note ? p.note : mb?.say ?? "")}</span><span class="chip ${STATUS[p.status][0]}"><i></i>${STATUS[p.status][1]}</span></div>
-      <div class="pair">${b && p.status !== "not-crowd" ? `<div>${gridOf(p, b)}<span class="k">${a ? "before" : "crowd"} · ${mb.n} ${mb.unit}</span></div>` : ""}${a ? `<span class="to">→</span><div>${gridOf(p, a)}<span class="k">after · ${ma.n} ${ma.unit}</span></div>` : ""}</div></div>`; }).join(""));
+      <div class="pair">${b && p.status !== "not-crowd" && p.status !== "untested" ? `<div>${gridOf(p, b)}<span class="k">${a ? "before" : "crowd"} · ${mb.n} ${mb.unit}</span></div>` : ""}${a ? `<span class="to">→</span><div>${gridOf(p, a)}<span class="k">after · ${ma.n} ${ma.unit}</span></div>` : ""}</div></div>`; }).join(""));
 }
 
 // ---- one moment ----
