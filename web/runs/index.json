@@ -36,8 +36,8 @@
     "date": "2026-12-23",
     "demo": {
       "slot": 3,
-      "pitch": "54 guests claimed one gift",
-      "bad": "54 claims, 1 gift",
+      "pitch": "100 guests claimed one gift",
+      "bad": "100 claims, 1 gift",
       "ok": "one gift, one guest"
     }
   },
