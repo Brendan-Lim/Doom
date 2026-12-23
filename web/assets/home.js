@@ -8,6 +8,9 @@ const api = local ? await get("api/health") : null, saved = (await get("runs/ind
 const name = (v) => v.trim().replace(/^git@github\.com:/, "").replace(/^(https?:\/\/)?(www\.)?github\.com\//i, "").replace(/(\.git)?\/*$/, "").split("/").slice(0, 2).join("/").toLowerCase();
 
 const say = (html) => { $("pitch").innerHTML = html; document.querySelector(".side").classList.add("msg"); };
+// The demo tiles, from the run index (the HTML holds the same three as a fallback).
+const demos = (await window.__demos) ?? [];
+if (demos.length === 3) $("pick").querySelector(".demos").innerHTML = demos.map((x, i) => `<a href="run.html?run=${esc(x.id)}"><i>Demo ${i + 1}</i><b>${esc(x.title.replace(/^its own /, "").replace(/^\w/, (c) => c.toUpperCase()))}</b><span>${esc(x.demo.pitch)}</span></a>`).join("");
 // On the computer Doom runs on, paste any repo; everywhere else, pick one of the recorded runs.
 if (api?.live) {
   $("foot").textContent = "Live runs use your own Daytona and Qwen keys.";

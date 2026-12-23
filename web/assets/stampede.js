@@ -53,9 +53,10 @@ async function one(i,my,name){const off=()=>my!==gen;cur=i;btn();state="ok";swin
  back();knight.tx=bx+BW/2+8;kick();await wait(1500);if(off())return;swing=1;kick();await wait(1300);if(off())return;swing=0;state="ok2";say("patched");knight.tx=Math.min(W-18,bx+BW+4);await wait(1200);if(off())return;
  queue();kick();await wait(2500);if(off())return;users[0].in=true;say(APPS[i].ok,"ok");await wait(1400);if(!off()){busy=0}}
 async function all(){const my=++gen;for(let i=0;i<3;i++){await one(i,my);if(my!==gen)return;if(i<2)await wait(1200);if(my!==gen)return}}
-document.querySelectorAll(".hfoot button").forEach((b,i)=>b.onclick=()=>reduced?still(i,"bad"):one(i,++gen));
+function feet(){document.querySelectorAll(".hfoot button").forEach((b,i)=>b.onclick=()=>reduced?still(i,"bad"):one(i,++gen))}feet();
+const SIGNS=["#2B59C3","#7A4BC2","#D9772B"];function demos(D){if(!D||D.length<3)return;D.forEach((x,i)=>APPS[i]={n:x.id,sign:SIGNS[i],bad:x.demo.bad,ok:x.demo.ok});const f=document.querySelector(".hfoot");f.innerHTML=D.map((x,i)=>`<button data-i="${i}">${x.id.replace(/[<>&"]/g,"")}</button>`).join("");feet()}
 new ResizeObserver(size).observe($("scene"));
-let booted=false;function boot(){if(booted)return;booted=true;document.fonts.ready.then(()=>{size();const q=new URLSearchParams(location.search).get("state");q||reduced?still(0,q||"bad"):all()})}
+let booted=false;function boot(){if(booted)return;booted=true;Promise.all([document.fonts.ready,window.__demos]).then(([,D])=>{demos(D);size();const q=new URLSearchParams(location.search).get("state");q||reduced?still(0,q||"bad"):all()})}
 /** Small still scenes for the page headers, drawn with the same parts as the home scene. */
 function vignette(c,kind){const keep=[g,bx,by,cur,state,shake];g=c.getContext("2d");shake=0;const shop=(x,app,st)=>{bx=x;by=76;cur=app;state=st;if(st==="bad"){rect("#0D1A12",bx+BW/2-9,by-BH+8,18,BH-8);half("l",-5,1);half("r",5,2)}else{half("l",0,0);half("r",0,0);if(st==="ok2")[[0,10],[-3,26],[2,44]].forEach(([a,b])=>{const px=bx+BW/2+a-8,y=by-BH+b;rect("#0D1A12",px-1,y-1,18,6);rect("#7BE495",px,y,16,4)})}};
  const mob=(x,n,cols,sy,dx)=>{for(let i=0;i<n;i++)spr(g,U[i%2],x+i%cols*dx+(i/cols|0)%2*3,sy+(i/cols|0)*5,kit(i))},kn=(x,up)=>{spr(g,KNIGHT,x,57,PAL,false);rect("#8A5A2B",x+18,up?58:64,2,12);rect("#0D1A12",x+15,up?54:61,8,5);rect("#D5DED8",x+16,up?55:62,6,3)};

@@ -219,7 +219,8 @@ function follow() { // live
   await (document.fonts ? document.fonts.ready : 0);
   const get = async (u) => { try { const r = await fetch(u); return r.ok ? await r.json() : null; } catch { return null; } };
   if (!id) { const list = await get("runs/index.json"); if (list?.[0]) return void location.replace(`run.html?run=${list[0].id}`); }
-  DEMOS = (await get("runs/index.json")) ?? [];
+  const all = (await get("runs/index.json")) ?? [], flagged = all.filter((x) => x.demo).sort((a, b) => a.demo.slot - b.demo.slot);
+  DEMOS = flagged.length ? flagged : all;
   if (q.get("live") === "1") return follow();
   const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   B = (local && (await get(`api/runs/${id}`))) || (await get(`runs/${id}/board.json`));

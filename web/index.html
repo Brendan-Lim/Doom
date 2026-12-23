@@ -217,6 +217,7 @@ footer .wrap { display: flex; justify-content: space-between; gap: 18px; flex-wr
 <footer><div class="wrap"><span>Doom. Built at Daytona HackSprint SG, 19 Dec 2026</span><span id="foot">Recorded runs replay for free. Live runs need Doom on your own computer.</span></div></footer>
 <script>window.T={mode:"right",hz:.40,win:"#FFE27A",ground:["#0A4426","#07321C","#042012"],edge:"#8CFFA8",tuft:["#0B4F2C","#1C8A4C"],shade:"#03170C",line:"#8CFFA8"}</script>
 <script>if(innerWidth<380)document.getElementById("r").placeholder="github.com/…"</script>
+<script>/* the demos, in slot order: home tiles, scene and replays all read this */window.__demos=fetch("runs/index.json").then(r=>r.ok?r.json():[]).then(L=>L.filter(x=>x.demo).sort((a,b)=>a.demo.slot-b.demo.slot).slice(0,3)).catch(()=>[])</script>
 <script src="assets/sprites.js"></script><script src="assets/stampede.js"></script>
 <script>
 document.querySelectorAll(".vig").forEach(c=>vignette(c,c.dataset.v));

@@ -5,7 +5,13 @@
     "title": "Kutt",
     "about": "URL shortener, 11k stars",
     "star": "p4",
-    "date": "2026-12-20"
+    "date": "2026-12-20",
+    "demo": {
+      "slot": 1,
+      "pitch": "54 strangers made admin",
+      "bad": "54 first admins",
+      "ok": "one first admin"
+    }
   },
   {
     "id": "dumbbudget",
@@ -13,7 +19,13 @@
     "title": "DumbBudget",
     "about": "expense tracker",
     "star": "p1",
-    "date": "2026-12-20"
+    "date": "2026-12-20",
+    "demo": {
+      "slot": 2,
+      "pitch": "53 of 54 expenses lost",
+      "bad": "53 of 54 entries lost",
+      "ok": "all 54 kept"
+    }
   },
   {
     "id": "test-shop",
@@ -21,6 +33,12 @@
     "title": "its own test shop",
     "about": "Doom's test shop, bugs planted",
     "star": "p1",
-    "date": "2026-12-20"
+    "date": "2026-12-20",
+    "demo": {
+      "slot": 3,
+      "pitch": "1 voucher used 54 times",
+      "bad": "54 used one voucher",
+      "ok": "one voucher, one use"
+    }
   }
 ]
