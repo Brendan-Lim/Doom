@@ -28,17 +28,25 @@
     }
   },
   {
+    "id": "wishlist",
+    "repo": "https://github.com/cmintey/wishlist",
+    "title": "Wishlist",
+    "about": "shared gift lists",
+    "star": "p1",
+    "date": "2026-12-23",
+    "demo": {
+      "slot": 3,
+      "pitch": "54 guests claimed one gift",
+      "bad": "54 claims, 1 gift",
+      "ok": "one gift, one guest"
+    }
+  },
+  {
     "id": "test-shop",
     "repo": "https://github.com/Brendan-Lim/Doom",
     "title": "its own test shop",
     "about": "Doom's test shop, bugs planted",
     "star": "p1",
-    "date": "2026-12-20",
-    "demo": {
-      "slot": 3,
-      "pitch": "1 voucher used 54 times",
-      "bad": "54 used one voucher",
-      "ok": "one voucher, one use"
-    }
+    "date": "2026-12-20"
   }
 ]
