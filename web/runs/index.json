@@ -5,11 +5,11 @@
     "title": "Kutt",
     "about": "URL shortener, 11k stars",
     "star": "p4",
-    "date": "2026-12-20",
+    "date": "2026-12-23",
     "demo": {
       "slot": 1,
-      "pitch": "54 strangers made admin",
-      "bad": "54 first admins",
+      "pitch": "100 strangers made admin",
+      "bad": "100 first admins",
       "ok": "one first admin"
     }
   },
@@ -19,12 +19,12 @@
     "title": "DumbBudget",
     "about": "expense tracker",
     "star": "p1",
-    "date": "2026-12-20",
+    "date": "2026-12-23",
     "demo": {
       "slot": 2,
-      "pitch": "53 of 54 expenses lost",
-      "bad": "53 of 54 entries lost",
-      "ok": "all 54 kept"
+      "pitch": "99 of 100 expenses lost",
+      "bad": "99 of 100 entries lost",
+      "ok": "all 100 kept"
     }
   },
   {
