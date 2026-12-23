@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Board, PromiseRecord, Try } from './board.js';
-import { STATUS, alone, crowdAfter, crowdBefore, egress, fixOf, fixer, headline, isBug, metric, repoName, s, squares, tally } from '../web/assets/words.js';
+import { STATUS, alone, crowdAfter, crowdBefore, egress, fixOf, fixer, gridCols, headline, isBug, metric, repoName, s, squares, tally } from '../web/assets/words.js';
 
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const asset = (f: string) => readFileSync(new URL(f, import.meta.url));
@@ -27,7 +27,7 @@ const num = (p: PromiseRecord, t: Try | undefined, none = '–') => { const m = 
 /** One person per request. In colour: got through. Red: told yes, then lost. Dark: turned away. */
 function people(p: PromiseRecord, t: Try | undefined) {
   const sq = squares(p, t); if (!sq) return '';
-  const cols = sq.length > 18 ? 9 : Math.max(3, Math.ceil(sq.length / 2)), rows = Math.ceil(sq.length / cols);
+  const cols = gridCols(sq.length), rows = Math.ceil(sq.length / cols);
   return `<svg class="crowd" viewBox="-3 -3 ${cols * 9 + 4} ${rows * 12 + 4}" role="img" aria-label="${esc(metric(p, t)?.say ?? '')}"><rect x="-3" y="-3" width="${cols * 9 + 4}" height="${rows * 12 + 4}" fill="#1C7044"/>${[...sq].map((c, i) => `<use href="#p-${c === 'x' ? 'lost' : c === 'y' ? 'abcde'[(i * 7) % 5] : 'off'}" x="${(i % cols) * 9}" y="${Math.floor(i / cols) * 12}" width="7" height="10"/>`).join('')}</svg>`;
 }
 

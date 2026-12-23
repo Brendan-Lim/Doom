@@ -27,6 +27,9 @@ export const crowdAfter = (p) => [...p.tries].reverse().find((t) => t.stage !== 
 export const alone = (p) => p.tries.find((t) => t.stage === "before" && t.mode === "one-by-one");
 
 /** Which of the crowd's squares are lit: 'y' got through, 'x' accepted but lost, '.' turned away. */
+/** Columns for a picture of n people: 10 x 10 for a crowd of 100, 9 wide for older runs of 54. */
+export const gridCols = (n) => (n >= 64 ? 10 : n > 18 ? 9 : Math.max(3, Math.ceil(n / 2)));
+
 export function squares(p, t) {
   if (!t) return "";
   if (p.attack !== "keep-all") return [...t.outcomes].map((c) => (c === "y" ? "y" : ".")).join("");

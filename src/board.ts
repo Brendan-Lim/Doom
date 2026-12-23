@@ -3,6 +3,9 @@
 // (runs/<run_id>/board.json grows during the run) or replayed later from the same JSON.
 import { mkdirSync, writeFileSync } from 'node:fs';
 
+/** How many people Doom sends at a promise at once. A race can show with 2; 100 makes narrow gaps easy to hit and the result easy to read. */
+export const CROWD = 100;
+
 export type AgentName = 'orchestrator' | 'reader' | 'crowd' | 'judge' | 'patch';
 
 /** The attack methods are fixed code (src/agents/crowd.mjs). The model picks one per promise; it never writes one. */
@@ -128,7 +131,7 @@ export function newBoard(repo: string, o: { runId?: string; target?: Board['targ
   const t = now();
   return {
     version: 2, runId: o.runId ?? `run_${t.replace(/[:.]/g, '-')}`, repo, target: o.target ?? 'daytona',
-    startedAt: t, updatedAt: t, status: 'booting', crowd: o.crowd ?? 54,
+    startedAt: t, updatedAt: t, status: 'booting', crowd: o.crowd ?? CROWD,
     promises: [], statusLog: [{ t, status: 'booting' }], events: [],
   };
 }

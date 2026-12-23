@@ -1,6 +1,6 @@
 // The run page. One board in, one moment on screen: show(t) draws what Doom knew t seconds into the run.
 // A saved run replays that record; a live run is the same page with t = now.
-import { STATUS, alone, crowdAfter, crowdBefore, egress, headline, isBug, metric, repoName, s, squares } from "./words.js";
+import { STATUS, alone, crowdAfter, crowdBefore, egress, gridCols, headline, isBug, metric, repoName, s, squares } from "./words.js";
 
 const $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search), DS = window.DS;
 const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -48,10 +48,10 @@ function crowdView(f, animate) {
   const { p, x } = f, n = x ? x.sent : B.crowd, key = `${p.id}|${x ? x.endT : `wait${p.tries.filter((y) => at(y.endT) <= t).length}`}`;
   if (key !== shown) {
     shown = key;
-    $("units").innerHTML = "<b></b>".repeat(n); $("rn").textContent = "0"; $("rn").className = "";
+    $("units").style.gridTemplateColumns = `repeat(${gridCols(n)}, 1fr)`; $("units").innerHTML = "<b></b>".repeat(n); $("rn").textContent = "0"; $("rn").className = "";
     const many = !x || x.mode === "crowd";
     $("cv").style.display = many ? "" : "none";
-    bar.set({ endpoint: p.route, word: UNIT[p.attack], lanes: 9, per: Math.ceil(B.crowd / 9), note: p.attack === "limit" ? `allowed: ${p.recipe.max}` : p.attack === "private" ? "login: none" : "every save must stay" });
+    bar.set({ endpoint: p.route, word: UNIT[p.attack], lanes: gridCols(B.crowd), per: Math.ceil(B.crowd / gridCols(B.crowd)), note: p.attack === "limit" ? `allowed: ${p.recipe.max}` : p.attack === "private" ? "login: none" : "every save must stay" });
     if (x) {
       const k = kinds(p, x), m = metric(p, x);
       if (many && k.length) { if (animate) bar.release(k); else bar.finish(k); }
@@ -88,7 +88,7 @@ function readView() {
   return ps.length;
 }
 
-const gridOf = (p, x) => (x ? `<div class="units" aria-hidden="true">${kinds(p, x).map((c) => `<b class="${c}"></b>`).join("")}</div>` : "");
+const gridOf = (p, x) => (x ? `<div class="units" aria-hidden="true" style="grid-template-columns:repeat(${gridCols(x.sent)},1fr)">${kinds(p, x).map((c) => `<b class="${c}"></b>`).join("")}</div>` : "");
 function resultView() {
   if (B.status === "error") { const [head, ...rest] = (B.error ?? "").split("\n"); return set($("result"), `<div class="errbox"><p>${esc(head)}</p>${rest.join("\n").trim() ? `<pre>${esc(rest.join("\n").trim())}</pre>` : ""}</div>`); }
   set($("result"), B.promises.map((p) => { const b = crowdBefore(p), a = p.status === "fixed" && crowdAfter(p), mb = metric(p, b), ma = metric(p, a);

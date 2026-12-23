@@ -1,5 +1,5 @@
 // Keep a finished run for the site: npm run save-run -- <run id> --title "Kutt" --about "URL shortener" [--star p1] [--id kutt]
-//   [--demo 3 --pitch "54 guests, one gift" --bad "54 claims, 1 gift" --ok "one gift, one guest"]   make it demo 3 (takes the slot from the run that had it)
+//   [--demo 3 --pitch "100 guests, one gift" --bad "100 claims, 1 gift" --ok "one gift, one guest"]   make it demo 3 (takes the slot from the run that had it)
 //   npm run save-run -- --refresh      re-render every saved report after a change to src/report.ts
 // Copies the board and its report into web/runs/ and lists it in web/runs/index.json (first in the list = shown first).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';

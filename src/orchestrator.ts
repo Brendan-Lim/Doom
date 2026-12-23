@@ -3,7 +3,7 @@
 //   npm run doom -- <repo-url> [--authorized] [--ref <branch|sha>] [--subdir <dir>]   (Daytona sandbox)
 //   npm run local [-- <folder>]                                     (a copy of a folder on this machine)
 import { appendFileSync, writeFileSync } from 'node:fs';
-import { BoardStore, isBug, newBoard } from './board.js';
+import { BoardStore, isBug, newBoard, CROWD } from './board.js';
 import { renderReport, markdownSummary } from './report.js';
 import { collectPatches, openPullRequest } from './pr.js';
 import { daytonaRunner, localRunner } from './runner.js';
@@ -17,7 +17,7 @@ const opts = (() => { try { return parseArgs(process.argv.slice(2)); } catch (e)
 const scope = await confirmScope(opts).catch(fail);
 
 const r = opts.local ? localRunner() : daytonaRunner();
-const store = new BoardStore(newBoard(opts.repo, { runId: process.env.DOOM_RUN_ID, target: r.kind, crowd: Number(process.env.DOOM_CROWD || 54) }));
+const store = new BoardStore(newBoard(opts.repo, { runId: process.env.DOOM_RUN_ID, target: r.kind, crowd: Number(process.env.DOOM_CROWD || CROWD) }));
 const B = store.board;
 store.set({ scope: { basis: scope.basis, at: scope.at } });
 
