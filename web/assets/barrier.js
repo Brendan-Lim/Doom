@@ -24,7 +24,7 @@
       const r = this.cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
       if (!r.width) return; this.W = r.width; this.H = r.height; this.cv.width = r.width * dpr; this.cv.height = r.height * dpr; this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const { lanes } = this.o, W = this.W, H = this.H, narrow = W < 520;
-      this.x0 = narrow ? 44 : 52; this.gateX = W * (narrow ? 0.34 : 0.31);
+      this.x0 = (narrow ? 44 : 52) + (lanes * this.o.per > 99 ? 7 : 0);   /* room for "91–100" */ this.gateX = W * (narrow ? 0.34 : 0.31);
       this.tw = Math.max(narrow ? 94 : 112, W * 0.17); this.tx = W - this.tw - (narrow ? 10 : 18);
       this.th = Math.min(H * 0.46, 190); this.ty = H / 2 - this.th / 2 + 8;
       const top = H * 0.14, bot = H * 0.9, gap = (bot - top) / (lanes - 1), pin = Math.min(this.th / (lanes + 1), 11), mid = (lanes - 1) / 2;
