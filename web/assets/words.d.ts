@@ -11,6 +11,7 @@ export function fixer(b: Board, p: PromiseRecord): PromiseRecord | undefined;
 export function crowdAfter(p: PromiseRecord): Try | undefined;
 export function alone(p: PromiseRecord): Try | undefined;
 export function gridCols(n: number): number;
+export function plainNote(p: PromiseRecord): string;
 export function squares(p: PromiseRecord, t?: Try): string;
 export function tally(b: Board): { bugs: number; fixed: number; broken: number; held: number; other: number; total: number };
 export function headline(b: Board): { tone: 'ok' | 'bad' | 'unk'; text: string };

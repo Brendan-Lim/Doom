@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Board, PromiseRecord, Try } from './board.js';
-import { STATUS, alone, crowdAfter, crowdBefore, egress, fixOf, fixer, gridCols, headline, isBug, metric, repoName, s, squares, tally } from '../web/assets/words.js';
+import { STATUS, alone, crowdAfter, crowdBefore, egress, fixOf, fixer, gridCols, headline, isBug, metric, plainNote, repoName, s, squares, tally } from '../web/assets/words.js';
 
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const asset = (f: string) => readFileSync(new URL(f, import.meta.url));
@@ -86,7 +86,7 @@ footer{margin-top:64px;padding-top:18px;border-top:1px solid var(--hl);color:var
 ${b.status === 'error' ? `<p class="lede">${esc((b.error ?? '').split('\n')[0])}</p>${(b.error ?? '').includes('\n') ? `<pre><span>${esc(b.error!.split('\n').slice(1).join('\n').trim())}</span></pre>` : ''}` : b.story ? `<p class="lede">${esc(b.story.what)}${first && m ? ` <b>${esc(first.title)}</b> was the first promise to go: ${esc(m.say)}.` : ''}</p>` : ''}
 <p class="meta">${esc(repoName(b))}${app?.commit ? ` · commit ${esc(app.commit.slice(0, 7))}` : ''} · ${esc(date)}${secs ? ` · ${Math.floor(secs / 60)} min ${secs % 60} s` : ''}${b.pullRequest?.url ? ` · <a href="${esc(b.pullRequest.url)}">fix pull request</a>` : ''}</p>
 ${b.promises.length ? `<div class="tw"><table><thead><tr><th>What this app promises</th><th>One at a time</th><th>${b.crowd} at once</th><th>After the fix</th><th>Result</th></tr></thead><tbody>
-${b.promises.map((p) => `<tr><td><b>${esc(p.title)}</b><small>${esc(p.status === 'untested' || p.status === 'not-crowd' || p.status === 'unproven' ? p.note : p.route)}</small></td><td>${p.attack === 'private' ? '–' : alone(p)?.held ? 'held' : alone(p)?.held === false ? 'broke' : '–'}</td><td class="n">${p.status === 'untested' ? '–' : `${num(p, crowdBefore(p))}<small>${esc(metric(p, crowdBefore(p))?.unit ?? '')}</small>`}</td><td class="n">${p.status === 'fixed' ? num(p, crowdAfter(p)) : '–'}</td><td><span class="chip ${STATUS[p.status][0]}">${STATUS[p.status][1]}</span></td></tr>`).join('\n')}
+${b.promises.map((p) => `<tr><td><b>${esc(p.title)}</b><small>${esc(p.status === 'untested' || p.status === 'not-crowd' || p.status === 'unproven' ? plainNote(p) : p.route)}</small></td><td>${p.attack === 'private' ? '–' : alone(p)?.held ? 'held' : alone(p)?.held === false ? 'broke' : '–'}</td><td class="n">${p.status === 'untested' ? '–' : `${num(p, crowdBefore(p))}<small>${esc(metric(p, crowdBefore(p))?.unit ?? '')}</small>`}</td><td class="n">${p.status === 'fixed' ? num(p, crowdAfter(p)) : '–'}</td><td><span class="chip ${STATUS[p.status][0]}">${STATUS[p.status][1]}</span></td></tr>`).join('\n')}
 </tbody></table></div>` : ''}
 ${bugs.map((p) => bug(b, p)).join('\n')}
 ${app ? `<section class="bug"><h2>How it ran</h2><dl style="margin-top:22px">
