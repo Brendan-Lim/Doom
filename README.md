@@ -86,7 +86,7 @@ Options: `--ref <branch|tag|sha>`, `--subdir apps/api` for a monorepo, `--open-p
 
 Each run writes `runs/<id>/`: `board.json` (the full record), `report.html` (one self-contained page to share) and `promises.json` (the break list).
 
-`npm run site` starts runs only for a browser on the same computer. The `web/` folder hosted anywhere else replays the saved runs and never spends credits.
+`npm run site` starts runs only for a browser on the same computer. The `web/` folder hosted anywhere else replays the saved runs and never spends credits. The copy at [doom.brendanlim.work](https://doom.brendanlim.work) is updated from `main` after CI passes.
 
 ### Help Doom boot your app
 
