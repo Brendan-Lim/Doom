@@ -27,6 +27,12 @@ export const crowdAfter = (p) => [...p.tries].reverse().find((t) => t.stage !== 
 export const alone = (p) => p.tries.find((t) => t.stage === "before" && t.mode === "one-by-one");
 
 /** Which of the crowd's squares are lit: 'y' got through, 'x' accepted but lost, '.' turned away. */
+/** A note for people: when the test itself could not be set up, say so plainly. The raw reason stays in the log. */
+export const plainNote = (p) => (p.status === "untested" && /^(could not set up the test|no request was accepted|fire: |setup|perUser|check: )/.test(p.note ?? "") ? "Doom could not set up a fair test for this one, so it says nothing about the app." : p.note ?? "");
+
+/** Columns for a picture of n people: 10 x 10 for a crowd of 100, 9 wide for older runs of 54. */
+export const gridCols = (n) => (n >= 64 ? 10 : n > 18 ? 9 : Math.max(3, Math.ceil(n / 2)));
+
 export function squares(p, t) {
   if (!t) return "";
   if (p.attack !== "keep-all") return [...t.outcomes].map((c) => (c === "y" ? "y" : ".")).join("");

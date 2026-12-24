@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Board, PromiseRecord, Try } from './board.js';
-import { STATUS, alone, crowdAfter, crowdBefore, egress, fixOf, fixer, headline, isBug, metric, repoName, s, squares, tally } from '../web/assets/words.js';
+import { STATUS, alone, crowdAfter, crowdBefore, egress, fixOf, fixer, gridCols, headline, isBug, metric, plainNote, repoName, s, squares, tally } from '../web/assets/words.js';
 
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const asset = (f: string) => readFileSync(new URL(f, import.meta.url));
@@ -27,7 +27,7 @@ const num = (p: PromiseRecord, t: Try | undefined, none = '–') => { const m = 
 /** One person per request. In colour: got through. Red: told yes, then lost. Dark: turned away. */
 function people(p: PromiseRecord, t: Try | undefined) {
   const sq = squares(p, t); if (!sq) return '';
-  const cols = sq.length > 18 ? 9 : Math.max(3, Math.ceil(sq.length / 2)), rows = Math.ceil(sq.length / cols);
+  const cols = gridCols(sq.length), rows = Math.ceil(sq.length / cols);
   return `<svg class="crowd" viewBox="-3 -3 ${cols * 9 + 4} ${rows * 12 + 4}" role="img" aria-label="${esc(metric(p, t)?.say ?? '')}"><rect x="-3" y="-3" width="${cols * 9 + 4}" height="${rows * 12 + 4}" fill="#1C7044"/>${[...sq].map((c, i) => `<use href="#p-${c === 'x' ? 'lost' : c === 'y' ? 'abcde'[(i * 7) % 5] : 'off'}" x="${(i % cols) * 9}" y="${Math.floor(i / cols) * 12}" width="7" height="10"/>`).join('')}</svg>`;
 }
 
@@ -86,7 +86,7 @@ footer{margin-top:64px;padding-top:18px;border-top:1px solid var(--hl);color:var
 ${b.status === 'error' ? `<p class="lede">${esc((b.error ?? '').split('\n')[0])}</p>${(b.error ?? '').includes('\n') ? `<pre><span>${esc(b.error!.split('\n').slice(1).join('\n').trim())}</span></pre>` : ''}` : b.story ? `<p class="lede">${esc(b.story.what)}${first && m ? ` <b>${esc(first.title)}</b> was the first promise to go: ${esc(m.say)}.` : ''}</p>` : ''}
 <p class="meta">${esc(repoName(b))}${app?.commit ? ` · commit ${esc(app.commit.slice(0, 7))}` : ''} · ${esc(date)}${secs ? ` · ${Math.floor(secs / 60)} min ${secs % 60} s` : ''}${b.pullRequest?.url ? ` · <a href="${esc(b.pullRequest.url)}">fix pull request</a>` : ''}</p>
 ${b.promises.length ? `<div class="tw"><table><thead><tr><th>What this app promises</th><th>One at a time</th><th>${b.crowd} at once</th><th>After the fix</th><th>Result</th></tr></thead><tbody>
-${b.promises.map((p) => `<tr><td><b>${esc(p.title)}</b><small>${esc(p.status === 'untested' || p.status === 'not-crowd' || p.status === 'unproven' ? p.note : p.route)}</small></td><td>${p.attack === 'private' ? '–' : alone(p)?.held ? 'held' : alone(p)?.held === false ? 'broke' : '–'}</td><td class="n">${num(p, crowdBefore(p))}<small>${esc(metric(p, crowdBefore(p))?.unit ?? '')}</small></td><td class="n">${p.status === 'fixed' ? num(p, crowdAfter(p)) : '–'}</td><td><span class="chip ${STATUS[p.status][0]}">${STATUS[p.status][1]}</span></td></tr>`).join('\n')}
+${b.promises.map((p) => `<tr><td><b>${esc(p.title)}</b><small>${esc(p.status === 'untested' || p.status === 'not-crowd' || p.status === 'unproven' ? plainNote(p) : p.route)}</small></td><td>${p.attack === 'private' ? '–' : alone(p)?.held ? 'held' : alone(p)?.held === false ? 'broke' : '–'}</td><td class="n">${p.status === 'untested' ? '–' : `${num(p, crowdBefore(p))}<small>${esc(metric(p, crowdBefore(p))?.unit ?? '')}</small>`}</td><td class="n">${p.status === 'fixed' ? num(p, crowdAfter(p)) : '–'}</td><td><span class="chip ${STATUS[p.status][0]}">${STATUS[p.status][1]}</span></td></tr>`).join('\n')}
 </tbody></table></div>` : ''}
 ${bugs.map((p) => bug(b, p)).join('\n')}
 ${app ? `<section class="bug"><h2>How it ran</h2><dl style="margin-top:22px">
@@ -103,7 +103,7 @@ export function markdownSummary(b: Board): string {
   const cell = (v: unknown) => String(v ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
   const out = [`### Doom: ${headline(b).text}`, '', `\`${repoName(b)}\`${b.app?.commit ? ` @ \`${b.app.commit.slice(0, 7)}\`` : ''}${b.story ? `. ${b.story.what}` : ''}`, ''];
   if (b.promises.length) out.push(`| Promise | Where | ${b.crowd} at once | After the fix | Result |`, '|---|---|---|---|---|',
-    ...b.promises.map((p) => `| ${cell(p.title)} | \`${cell(where(p) || p.route)}\` | ${cell(metric(p, crowdBefore(p))?.say ?? '–')} | ${cell(p.status === 'fixed' ? metric(p, crowdAfter(p))?.say : '–')} | ${STATUS[p.status][1]}${!isBug(p) && p.note ? ` (${cell(p.note)})` : ''} |`));
+    ...b.promises.map((p) => `| ${cell(p.title)} | \`${cell(where(p) || p.route)}\` | ${p.status === 'untested' ? '–' : cell(metric(p, crowdBefore(p))?.say ?? '–')} | ${cell(p.status === 'fixed' ? metric(p, crowdAfter(p))?.say : '–')} | ${STATUS[p.status][1]}${!isBug(p) && p.note ? ` (${cell(p.note)})` : ''} |`));
   if (b.error) out.push('', `> ${b.error.split('\n')[0]}`);
   if (b.pullRequest?.url) out.push('', `Fix pull request: ${b.pullRequest.url}`);
   return out.join('\n') + '\n';

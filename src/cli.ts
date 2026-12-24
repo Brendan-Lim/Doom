@@ -1,5 +1,5 @@
 // Command-line options and the scope gate.
-//   npm run doom -- <repo-url|local-path> [--authorized] [--ref <branch|sha>] [--subdir <dir>]
+//   npm run doom -- <repo-url|local-path> [--authorized] [--ref <branch|sha>] [--subdir <dir>] [--promises <runs/…/promises.json>]
 // Remote repos always run in a Daytona sandbox. LOCAL=1 accepts only a folder on this machine.
 import { createInterface } from 'node:readline/promises';
 import { existsSync, realpathSync } from 'node:fs';
@@ -12,6 +12,7 @@ export interface Options {
   local: boolean;
   ref?: string;               // branch, tag or commit sha
   subdir?: string;
+  promises?: string;          // --promises: run an earlier run's saved break list instead of writing a new one
   authorized: boolean;        // --authorized / DOOM_AUTHORIZED=1
   openPr: boolean;            // --open-pr: push a branch and open a PR with the fix
   draft: boolean;             // --draft: open the PR as a draft
@@ -28,7 +29,7 @@ function flag(argv: string[], name: string): string | undefined {
 
 export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env): Options {
   const local = env.LOCAL === '1';
-  const values = new Set(['ref', 'subdir'].map((n) => flag(argv, n)).filter(Boolean));
+  const values = new Set(['ref', 'subdir', 'promises'].map((n) => flag(argv, n)).filter(Boolean));
   const positional = argv.filter((a) => !a.startsWith('--') && !values.has(a));
   const target = positional.find((a) => /^https?:\/\//.test(a) || a.startsWith('git@')) ?? positional.find((a) => a.startsWith('.') || a.startsWith('/'));
   let repo: string;
@@ -45,6 +46,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     repo, local,
     ref: flag(argv, 'ref') ?? env.DOOM_REF ?? undefined,
     subdir: flag(argv, 'subdir') ?? env.TARGET_SUBDIR ?? undefined,
+    promises: flag(argv, 'promises'),
     authorized: argv.includes('--authorized') || env.DOOM_AUTHORIZED === '1',
     openPr: argv.includes('--open-pr'),
     draft: argv.includes('--draft'),

@@ -1,6 +1,6 @@
 // The run page. One board in, one moment on screen: show(t) draws what Doom knew t seconds into the run.
 // A saved run replays that record; a live run is the same page with t = now.
-import { STATUS, alone, crowdAfter, crowdBefore, egress, headline, isBug, metric, repoName, s, squares } from "./words.js";
+import { STATUS, alone, crowdAfter, crowdBefore, egress, gridCols, headline, isBug, metric, plainNote, repoName, s, squares } from "./words.js";
 
 const $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search), DS = window.DS;
 const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -23,8 +23,9 @@ function stages() {
 
 /** Everything that has finished or started by second t, for the try or patch on screen. */
 function focus() {
-  const rows = B.promises.flatMap((p) => p.tries.map((x) => ({ p, x, a: at(x.t), b: at(x.endT) }))).sort((m, n) => m.b - n.b);
-  const patches = B.promises.flatMap((p) => p.patches.map((x) => ({ p, x, b: at(x.t) }))).sort((m, n) => m.b - n.b);
+  const real = B.promises.filter((p) => !p.corrected);   // a result corrected after the run is listed, never replayed as a break
+  const rows = real.flatMap((p) => p.tries.map((x) => ({ p, x, a: at(x.t), b: at(x.endT) }))).sort((m, n) => m.b - n.b);
+  const patches = real.flatMap((p) => p.patches.map((x) => ({ p, x, b: at(x.t) }))).sort((m, n) => m.b - n.b);
   const doneTry = rows.filter((r) => r.b <= t).pop(), nextTry = rows.find((r) => r.b > t), donePatch = patches.filter((r) => r.b <= t).pop(), nextPatch = patches.find((r) => r.b > t);
   const hold = doneTry && t - doneTry.b < 2.8;                                     // a result stays long enough to be read
   const st = [...B.statusLog].filter((x) => at(x.t) <= t).pop()?.status;
@@ -48,10 +49,10 @@ function crowdView(f, animate) {
   const { p, x } = f, n = x ? x.sent : B.crowd, key = `${p.id}|${x ? x.endT : `wait${p.tries.filter((y) => at(y.endT) <= t).length}`}`;
   if (key !== shown) {
     shown = key;
-    $("units").innerHTML = "<b></b>".repeat(n); $("rn").textContent = "0"; $("rn").className = "";
+    $("units").style.gridTemplateColumns = `repeat(${gridCols(n)}, 1fr)`; $("units").classList.toggle("wide", n >= 64); $("units").innerHTML = "<b></b>".repeat(n); $("rn").textContent = "0"; $("rn").className = "";
     const many = !x || x.mode === "crowd";
     $("cv").style.display = many ? "" : "none";
-    bar.set({ endpoint: p.route, word: UNIT[p.attack], lanes: 9, per: Math.ceil(B.crowd / 9), note: p.attack === "limit" ? `allowed: ${p.recipe.max}` : p.attack === "private" ? "login: none" : "every save must stay" });
+    bar.set({ endpoint: p.route, word: UNIT[p.attack], lanes: gridCols(B.crowd), per: Math.ceil(B.crowd / gridCols(B.crowd)), note: p.attack === "limit" ? `allowed: ${p.recipe.max}` : p.attack === "private" ? "login: none" : "every save must stay" });
     if (x) {
       const k = kinds(p, x), m = metric(p, x);
       if (many && k.length) { if (animate) bar.release(k); else bar.finish(k); }
@@ -88,12 +89,12 @@ function readView() {
   return ps.length;
 }
 
-const gridOf = (p, x) => (x ? `<div class="units" aria-hidden="true">${kinds(p, x).map((c) => `<b class="${c}"></b>`).join("")}</div>` : "");
+const gridOf = (p, x) => (x ? `<div class="units" aria-hidden="true" style="grid-template-columns:repeat(${gridCols(x.sent)},1fr)">${kinds(p, x).map((c) => `<b class="${c}"></b>`).join("")}</div>` : "");
 function resultView() {
   if (B.status === "error") { const [head, ...rest] = (B.error ?? "").split("\n"); return set($("result"), `<div class="errbox"><p>${esc(head)}</p>${rest.join("\n").trim() ? `<pre>${esc(rest.join("\n").trim())}</pre>` : ""}</div>`); }
   set($("result"), B.promises.map((p) => { const b = crowdBefore(p), a = p.status === "fixed" && crowdAfter(p), mb = metric(p, b), ma = metric(p, a);
-    return `<div class="res"><div class="rl"><b>${esc(p.title)}</b><span class="say">${isBug(p) ? esc(p.harm) : esc(p.note ? p.note : mb?.say ?? "")}</span><span class="chip ${STATUS[p.status][0]}"><i></i>${STATUS[p.status][1]}</span></div>
-      <div class="pair">${b && p.status !== "not-crowd" ? `<div>${gridOf(p, b)}<span class="k">${a ? "before" : "crowd"} · ${mb.n} ${mb.unit}</span></div>` : ""}${a ? `<span class="to">→</span><div>${gridOf(p, a)}<span class="k">after · ${ma.n} ${ma.unit}</span></div>` : ""}</div></div>`; }).join(""));
+    return `<div class="res"><div class="rl"><b>${esc(p.title)}</b><span class="say">${isBug(p) ? esc(p.harm) : esc(p.note ? plainNote(p) : mb?.say ?? "")}</span><span class="chip ${STATUS[p.status][0]}"><i></i>${STATUS[p.status][1]}</span></div>
+      <div class="pair">${b && p.status !== "not-crowd" && p.status !== "untested" ? `<div>${gridOf(p, b)}<span class="k">${a ? "before" : "crowd"} · ${mb.n} ${mb.unit}</span></div>` : ""}${a ? `<span class="to">→</span><div>${gridOf(p, a)}<span class="k">after · ${ma.n} ${ma.unit}</span></div>` : ""}</div></div>`; }).join(""));
 }
 
 // ---- one moment ----

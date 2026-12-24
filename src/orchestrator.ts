@@ -2,8 +2,8 @@
 // writes runs/<id>/board.json as it goes and runs/<id>/report.html at the end.
 //   npm run doom -- <repo-url> [--authorized] [--ref <branch|sha>] [--subdir <dir>]   (Daytona sandbox)
 //   npm run local [-- <folder>]                                     (a copy of a folder on this machine)
-import { appendFileSync, writeFileSync } from 'node:fs';
-import { BoardStore, isBug, newBoard } from './board.js';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { BoardStore, isBug, newBoard, CROWD } from './board.js';
 import { renderReport, markdownSummary } from './report.js';
 import { collectPatches, openPullRequest } from './pr.js';
 import { daytonaRunner, localRunner } from './runner.js';
@@ -14,10 +14,12 @@ import { nosana } from './sponsors/nosana.js';
 
 const fail = (e: any): never => { console.error(e.message ?? e); process.exit(2); };
 const opts = (() => { try { return parseArgs(process.argv.slice(2)); } catch (e) { return fail(e); } })();
+const saved: { promises?: unknown[]; from?: string } | undefined = (() => { try { return opts.promises ? JSON.parse(readFileSync(opts.promises, 'utf8')) : undefined; } catch (e: any) { return fail(new Error(`--promises: ${e.message}`)); } })();
+if (saved && !saved.promises?.length) fail(new Error('--promises: that file has no break list'));
 const scope = await confirmScope(opts).catch(fail);
 
 const r = opts.local ? localRunner() : daytonaRunner();
-const store = new BoardStore(newBoard(opts.repo, { runId: process.env.DOOM_RUN_ID, target: r.kind, crowd: Number(process.env.DOOM_CROWD || 54) }));
+const store = new BoardStore(newBoard(opts.repo, { runId: process.env.DOOM_RUN_ID, target: r.kind, crowd: Number(process.env.DOOM_CROWD || CROWD) }));
 const B = store.board;
 store.set({ scope: { basis: scope.basis, at: scope.at } });
 
@@ -37,6 +39,7 @@ try {
   store.log('orchestrator', `the copy is up${r.commit ? ` (commit ${r.commit.slice(0, 7)})` : ''}`);
   await runEngine(store, r, {
     stopped: () => stopped,
+    promises: saved?.promises, promisesFrom: saved?.from ?? opts.promises,
     look: process.env.NOSANA_API_KEY || process.env.NOSANA_JUDGE_URL ? (body) => nosana.judge(body) : undefined,
   });
   const bugs = B.promises.filter(isBug).length;
@@ -53,7 +56,7 @@ try {
     if (process.env.KEEP !== '1') await r.teardown().catch((e) => console.error(`teardown failed: ${e.message}`));
     const dir = `runs/${B.runId}`;
     writeFileSync(`${dir}/report.html`, renderReport(B));
-    writeFileSync(`${dir}/promises.json`, JSON.stringify({ promises: B.promises.filter((p) => p.status !== 'untested').map(({ title, harm, why, attack, route, file, line, recipe }) => ({ title, harm, why, attack, route, file, line, recipe })) }, null, 2));
+    writeFileSync(`${dir}/promises.json`, JSON.stringify({ from: B.runId, promises: B.promises.filter((p) => p.status !== 'untested').map(({ title, harm, why, attack, route, file, line, recipe }) => ({ title, harm, why, attack, route, file, line, recipe })) }, null, 2));
     console.log(`\n${markdownSummary(B)}\nboard: ${dir}/board.json · report: ${dir}/report.html`);
     if (process.env.DOOM_CI === '1' && process.env.GITHUB_STEP_SUMMARY) try { appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdownSummary(B)); } catch {}
     // CI: a proven bug is in the code under review, even if Doom fixed its own copy.

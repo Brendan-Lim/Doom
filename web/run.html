@@ -73,6 +73,7 @@ body { min-height: 100vh; }
 .big b.bad { color: var(--bad); } .big b.ok { color: var(--ok); }
 .big span, .ug .k { font: 500 11.5px var(--font-mono); color: var(--ink-3); }
 .ug { display: grid; gap: 6px; } .ug .units { width: 170px; gap: 2px; }
+@media (min-width: 901px) { .ug .units.wide { width: 318px; grid-template-columns: repeat(20, 1fr) !important; } }
 .verdict { font-size: 15px; color: var(--ink-2); line-height: 1.5; }
 .verdict b { color: var(--ink); font-weight: 600; }
 
@@ -193,7 +194,7 @@ details.raw .log { padding: 10px 0 0; font-size: 12px; line-height: 1.7; max-hei
     <section class="view panel" data-v="read"><div id="reading"></div></section>
 
     <section class="view panel race" data-v="crowd">
-      <canvas class="barrier" id="cv" role="img" aria-label="54 requests wait at one line, then hit one endpoint of the app in the same instant."></canvas>
+      <canvas class="barrier" id="cv" role="img" aria-label="The crowd waits at one line, then hits one endpoint of the app in the same instant."></canvas>
       <div class="race-f">
         <div class="big"><b id="rn">0</b><span id="rnl"></span></div>
         <div class="ug"><div class="units" id="units" aria-hidden="true"></div><span class="k">1 square = 1 person</span></div>

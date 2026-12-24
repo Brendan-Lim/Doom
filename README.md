@@ -2,7 +2,7 @@
 
 **Your users will break it. Doom breaks it first.**
 
-Paste a GitHub repo. Doom boots a private copy of the app, works out what the app promises its users ("one gift, one giver"), and sends 54 people at each promise in the same instant. When one breaks, Doom proves it, has Qwen write the fix, and sends the same crowd again until the fix holds.
+Paste a GitHub repo. Doom boots a private copy of the app, works out what the app promises its users ("one gift, one giver"), and sends 100 people at each promise in the same instant. When one breaks, Doom proves it, has Qwen write the fix, and sends the same crowd again until the fix holds.
 
 There is no fixed checklist. Every repo gets its own break list, written from its own code.
 
@@ -19,27 +19,29 @@ You test your app with one user: yourself. Some bugs only exist when many people
 
 Every number comes from a recorded run in a Daytona sandbox. Replay them on the site, or read the `board.json` behind each one.
 
-| App | Promise | 54 at once | After the fix |
+| App | Promise | 100 at once | After the fix |
 |---|---|---|---|
-| [DumbBudget](https://github.com/DumbWareio/DumbBudget), an expense tracker | Every saved entry survives | 54 told "saved", 53 lost | all 54 kept |
-| | Edits to different rows stick | 54 told "saved", 52 lost | all 54 kept |
-| [Wishlist](https://github.com/cmintey/wishlist), shared gift lists | One gift, one claimer | 54 guests claimed one gift | 1 |
-| | One registry per person | 54 lists, 1 allowed | 1 |
+| [DumbBudget](https://github.com/DumbWareio/DumbBudget), an expense tracker | Every saved entry stays saved | 100 told "saved", 99 lost | all 100 kept |
+| | Edits to different entries all stick | 100 told "saved", 99 lost | all 100 kept |
+| [Wishlist](https://github.com/cmintey/wishlist), shared gift lists | One gift, one claimer | 100 guests claimed one gift | 1 |
+| | One registry per person | 100 lists, 1 allowed | 1 |
 | | Every added wish survives | held | |
-| [Kutt](https://github.com/thedevs-network/kutt), a URL shortener | Only one first admin | 54 admins, 1 allowed | 1 |
-| | One domain, one owner · Every click counted · One short address, one owner | held | |
-| Doom's own test shop, bugs planted | One voucher, one redemption | 54 redemptions, 1 allowed | 1 |
+| [Kutt](https://github.com/thedevs-network/kutt), a URL shortener | Only the first visitor becomes admin | 100 admins, 1 allowed | 1 |
+| | One custom short URL, one link | 100 links on one address, 1 allowed | 1 |
+| Doom's own test shop, bugs planted (an older run, 54 people) | One voucher, one redemption | 54 redemptions, 1 allowed | 1 |
 | | Every saved note survives | 54 told "saved", 53 lost | all 54 kept |
 | | Profiles stay private | 25 records read without logging in | 0 |
 
 Records: [Wishlist](web/runs/wishlist/board.json), [DumbBudget](web/runs/dumbbudget/board.json), [Kutt](web/runs/kutt/board.json), [test shop](web/runs/test-shop/board.json). The fixes ran only in Doom's sandbox; they are not merged in those projects.
 
-"Held" is not a guarantee. In an earlier Kutt run, one crowd out of three did create 54 copies of the same short address. That is one break, not two, so Doom reported it as not proven.
+"Held" is not a guarantee. An earlier run with 54 people reported Kutt's short addresses as held. The next one sent 100 and set a link password, which makes the app wait longer before it saves, and all 100 got the same address, twice.
+
+Doom can also be wrong the other way. When a recorded result turns out not to be a bug, it is marked "not tested" in the record, with the reason, and the log lines say it was corrected.
 
 ## What counts as a bug
 
 1. The app does the right thing when people act **one at a time**.
-2. It breaks with a **crowd** of 54.
+2. It breaks with a **crowd** of 100. Two people can be enough to show a race; 100 makes a narrow gap easy to hit and the result easy to read.
 3. It **breaks again** on another try.
 
 Anything less is reported and never counted. "Nothing broke" and "can't run this, it needs X" are valid results. One exception: records that a stranger can read without logging in need no crowd, so Doom checks those twice instead.
@@ -53,7 +55,7 @@ A fix counts only if the app still works one person at a time and the same crowd
 | 1. Boot | Clone, detect the stack, install, create the tables, start. One private Daytona sandbox per run. | [stack.ts](src/discover/stack.ts), [daytona.ts](src/sponsors/daytona.ts) |
 | 2. Learn the app | Find the routes and their handlers. Qwen flash says what the app is for and which files matter. | [routes.ts](src/discover/routes.ts), [read.ts](src/engine/read.ts) |
 | 3. Write the break list | Qwen max names up to five promises, then fills in a recipe for each: how to set up, what to send, what to count. | [promises.ts](src/engine/promises.ts) |
-| 4. Send the crowd | 54 requests wait, each held at its last byte, and leave together. Doom then counts what happened in the app's own data. | [crowd.mjs](src/agents/crowd.mjs), [judge.ts](src/engine/judge.ts) |
+| 4. Send the crowd | 100 requests wait, each held at its last byte, and leave together. Doom then counts what happened in the app's own data. | [crowd.mjs](src/agents/crowd.mjs), [judge.ts](src/engine/judge.ts) |
 | 5. Fix and prove | Qwen max writes a small patch. Doom applies it, restarts the app and sends the same crowd again. | [patch.ts](src/engine/patch.ts), [run.ts](src/engine/run.ts) |
 
 **The model proposes, fixed code decides.** Qwen chooses what to test and writes fixes. The attack methods, the counting and the verdicts are plain code, so the same replies always give the same result.

@@ -3,6 +3,9 @@
 // (runs/<run_id>/board.json grows during the run) or replayed later from the same JSON.
 import { mkdirSync, writeFileSync } from 'node:fs';
 
+/** How many people Doom sends at a promise at once. A race can show with 2; 100 makes narrow gaps easy to hit and the result easy to read. */
+export const CROWD = 100;
+
 export type AgentName = 'orchestrator' | 'reader' | 'crowd' | 'judge' | 'patch';
 
 /** The attack methods are fixed code (src/agents/crowd.mjs). The model picks one per promise; it never writes one. */
@@ -128,7 +131,7 @@ export function newBoard(repo: string, o: { runId?: string; target?: Board['targ
   const t = now();
   return {
     version: 2, runId: o.runId ?? `run_${t.replace(/[:.]/g, '-')}`, repo, target: o.target ?? 'daytona',
-    startedAt: t, updatedAt: t, status: 'booting', crowd: o.crowd ?? 54,
+    startedAt: t, updatedAt: t, status: 'booting', crowd: o.crowd ?? CROWD,
     promises: [], statusLog: [{ t, status: 'booting' }], events: [],
   };
 }
@@ -151,4 +154,17 @@ export class BoardStore {
   }
   set(p: Partial<Board>) { Object.assign(this.board, p); this.save(); }
   update(p: PromiseRecord, change: Partial<PromiseRecord> = {}) { Object.assign(p, change); this.save(); }
+}
+
+/** Correct results Doom got wrong, in the open: the promise, every log line that calls it a break or a fix, and the closing count all say so. */
+export function voidPromises(b: Board, ids: string[], why: string): void {
+  for (const id of ids) {
+    const p = b.promises.find((x) => x.id === id); if (!p) continue;
+    p.status = 'untested'; (p as { corrected?: boolean }).corrected = true;
+    p.note = `Not a bug. ${why} Doom got this one wrong; corrected by hand after the run.`;
+    for (const e of b.events) if (e.msg.startsWith(`${id} `) && /BROKE|FIXED|fix \d+ applied/.test(e.msg)) e.msg = `${id} [corrected after the run: ${why}] ${e.msg.slice(id.length + 1)}`;   // first, because the page shortens long lines
+  }
+  const bugs = b.promises.filter(isBug).length, fixed = b.promises.filter((x) => x.status === 'fixed').length;
+  const last = [...b.events].reverse().find((e) => e.agent === 'orchestrator' && /bugs? proven|nothing broke/.test(e.msg));
+  if (last) last.msg = `${bugs} bug${bugs === 1 ? '' : 's'} proven, ${fixed} fixed (after ${ids.length === 1 ? 'one result was' : `${ids.length} results were`} corrected by hand)`;
 }

@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { BoardStore, newBoard } from '../src/board.js';
 import { runEngine } from '../src/engine/run.js';
 import { localRunner } from '../src/runner.js';
+import { repairRecipe, type Draft, type PlanInput } from '../src/engine/promises.js';
 
 // A shop with one ticket (check, wait, write), a guest book that loses notes, and a counter that is fine.
 const SERVER = `
@@ -61,4 +62,28 @@ test('engine: proves a race, repairs a bad recipe, throws away a fix that does n
   assert.deepEqual(before.map((t) => [t.mode, t.held]), [['one-by-one', true], ['crowd', false], ['crowd', false]]); assert.equal(before[1].observed, 20);
   assert.equal(hits.status, 'held'); assert.match(asked[0], /"hitz" is not a number/); assert.ok(hits.tries.some((t) => t.stage === 'final' && t.held));
   assert.equal(readFileSync(join(repo, 'server.js'), 'utf8'), SERVER, 'your own files are never touched');
+});
+
+test('repair: a repaired recipe with a slip gets one correction; giving up is still an answer', async () => {
+  const p = PLAN.promises[0] as unknown as Draft, o = { source: '', schema: '', routes: [{ method: 'POST', path: '/tickets/buy', file: 'server.js', line: 1 }], ranked: [], crowd: 20 } as unknown as PlanInput;
+  const slip = { ...PLAN.promises[0], recipe: { ...PLAN.promises[0].recipe, fire: { method: 'POST', path: '/tickets/buy', body: { user: '{{userId}}' } } } };
+  const said: string[] = [], replies = [slip, PLAN.promises[0]];
+  const d = await repairRecipe(async (m) => { said.push(m[m.length - 1].content); return JSON.stringify({ promise: replies.shift() }); }, o, p, 'no', []);
+  assert.equal(said.length, 2); assert.match(said[1], /\{\{userId\}\} is never saved/); assert.equal(d.route, 'POST /tickets/buy');
+  await assert.rejects(repairRecipe(async () => '{"promise":null,"reason":"no way in"}', o, p, 'no', []), /no way in/);
+});
+
+test('a saved break list is used as it is: the model is never asked to write one', { timeout: 60_000 }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'doom-t-')), repo = join(dir, 'app'); mkdirSync(repo);
+  writeFileSync(join(repo, 'package.json'), JSON.stringify({ name: 'shop', scripts: { start: 'node server.js' } })); writeFileSync(join(repo, 'server.js'), SERVER);
+  const asked: string[] = [];
+  process.env.TARGET_PORT = '3992';
+  const r = localRunner(), store = new BoardStore(newBoard(repo, { target: 'local', crowd: 20 }), join(dir, 'run'));
+  try {
+    await r.boot(repo); store.set({ app: { dir: '', framework: 'node', pm: 'npm', start: 'npm start', port: 3992, egress: 'open', notes: [], routes: [] } });
+    const hits = { ...PLAN.promises[1], recipe: { ...PLAN.promises[1].recipe, check: stats('hits') } };
+    await runEngine(store, r, { promises: [hits], promisesFrom: 'run_old', useModel: true, ask: async (m) => { asked.push(m[m.length - 1].content); return '{"what":"A shop.","people":"fans","actions":["buy"]}'; } });
+  } finally { await r.teardown(); delete process.env.TARGET_PORT; }
+  assert.deepEqual(store.board.promises.map((p) => [p.title, p.status]), [['Every hit counts', 'held']]);
+  assert.ok(!asked.some((q) => q.startsWith('Write'))); assert.ok(store.board.events.some((e) => e.msg === 'break list reused from run_old: 1'));
 });

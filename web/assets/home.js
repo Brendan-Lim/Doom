@@ -15,7 +15,7 @@ if (demos.length === 3) $("pick").querySelector(".demos").innerHTML = demos.map(
 if (api?.live) {
   $("foot").textContent = "Live runs use your own Daytona and Qwen keys.";
   $("pick").hidden = true; $("go").hidden = false;
-  $("pitch").textContent = "Paste a repo. Doom learns what your app does, sends 54 users at it in the same instant, and fixes what breaks.";
+  $("pitch").textContent = "Paste a repo. Doom learns what your app does, sends 100 users at it in the same instant, and fixes what breaks.";
 }
 $("go").onsubmit = async (e) => {
   e.preventDefault(); const v = $("r").value, btn = e.target.querySelector("button");

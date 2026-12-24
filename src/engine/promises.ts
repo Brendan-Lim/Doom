@@ -162,9 +162,9 @@ Reply ONLY with JSON: {"promise":{...the promise with its "recipe"...}}` },
 
 /** A recipe did not work. Show the model what the app said and ask for a corrected one. */
 export async function repairRecipe(ask: Ask, o: PlanInput, p: Draft, problem: string, log: unknown): Promise<Draft> {
-  const out = await ask([
-    { role: 'system', content: SYSTEM },
-    { role: 'user', content:
+  const messages = [
+    { role: 'system' as const, content: SYSTEM },
+    { role: 'user' as const, content:
 `This test recipe does not work yet, even with one person at a time. Fix the recipe, not the app.
 
 ${RULES}
@@ -185,10 +185,20 @@ ${JSON.stringify(log).slice(0, 5000)}
 ${context(o, o.sourceOf?.([p.file ?? ''], 110_000) ?? o.source)}
 
 Reply ONLY with JSON: {"promise":{...the corrected promise...}}. If it cannot be tested in this app at all, reply {"promise":null,"reason":"one plain sentence"}.` },
-  ], { json: true, timeoutMs: 180_000 });
-  const j = parseJson(out);
-  if (!j.promise) throw new Error(String(j.reason ?? 'the planner gave up on this recipe').slice(0, 200));
-  return readDraft({ ...p, ...j.promise, attack: j.promise.attack ?? p.attack }, o.routes);
+  ];
+  const read = (out: string) => {
+    const j = parseJson(out);
+    if (!j.promise) return { reason: String(j.reason ?? 'the planner gave up on this recipe').slice(0, 200) };
+    return { draft: readDraft({ ...p, ...j.promise, attack: j.promise.attack ?? p.attack }, o.routes) };
+  };
+  const first = await ask(messages, { json: true, timeoutMs: 180_000 });
+  let got: ReturnType<typeof read>;
+  try { got = read(first); }
+  catch (e: any) { // a slip in the repaired recipe (a value never saved, say) gets one correction, like a first draft
+    got = read(await ask([...messages, { role: 'assistant', content: first }, { role: 'user', content: `That recipe cannot be used: ${e.message}. Reply with the corrected JSON only.` }], { json: true, timeoutMs: 180_000 }));
+  }
+  if (!got.draft) throw new Error(got.reason);
+  return got.draft;
 }
 
 // ---- validation ----

@@ -12,5 +12,5 @@ document.querySelectorAll("canvas[data-people]").forEach(c=>{const [n,cols,lit]=
 
 const LOST={h:"#FF5A45",f:"#FF8B7A",c:"#FF5A45",l:"#D42F18",k:"#7A1A0C"};
 /** A crowd from a run's record: y got through (in colour), x was accepted but lost (red), . was turned away (dark). */
-function crowdPicture(cv,sq){const cols=sq.length>18?9:Math.max(3,Math.ceil(sq.length/2)),rows=Math.ceil(sq.length/cols);cv.width=cols*9-2;cv.height=rows*12-2;const c=cv.getContext("2d");[...sq].forEach((k,i)=>spr(c,U[0],(i%cols)*9,(i/cols|0)*12,k==="y"?kit(i):k==="x"?LOST:DIM));cv.dataset.people=""}
+function crowdPicture(cv,sq){const cols=sq.length>=64?10:sq.length>18?9:Math.max(3,Math.ceil(sq.length/2)),rows=Math.ceil(sq.length/cols);cv.width=cols*9-2;cv.height=rows*12-2;const c=cv.getContext("2d");[...sq].forEach((k,i)=>spr(c,U[0],(i%cols)*9,(i/cols|0)*12,k==="y"?kit(i):k==="x"?LOST:DIM));cv.dataset.people=""}
 window.crowdPicture=crowdPicture;

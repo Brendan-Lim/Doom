@@ -20,6 +20,8 @@ export interface EngineOptions {
   useModel?: boolean;
   look?: (body: string) => Promise<{ leaks: boolean; fields: string[] }>;   // second opinion on private records (Nosana)
   stopped?: () => boolean;
+  promises?: unknown[];      // an earlier run's break list, used as it is instead of writing a new one
+  promisesFrom?: string;     // where it came from, for the log
 }
 
 interface Prepared { state?: { owner: { vars: Record<string, unknown> } }; log?: unknown[]; failed?: { where: string; request: string; status: number; body: string; error?: string; missing?: string[] }; error?: string }
@@ -56,7 +58,11 @@ export async function runEngine(store: BoardStore, r: Runner, o: EngineOptions =
     sourceOf: (files, budget) => sourceFor(r.tree, r.stack, routes, [...files, ...wanted], budget).text };
   const add = (d: Draft, from: PromiseRecord['source']) => { B.promises.push({ id: `p${B.promises.length + 1}`, ...d, source: from, status: 'listed', tries: [], patches: [] }); };
   const own = (r.stack.config as { promises?: unknown[] }).promises;
-  if (Array.isArray(own) && own.length) {
+  if (o.promises?.length) {
+    for (const raw of o.promises) try { add(readDraft(raw, routes), 'qwen'); } catch (e: any) { store.log('reader', `saved break list: skipped a promise: ${e.message}`); }
+    store.log('reader', `break list reused from ${o.promisesFrom ?? 'an earlier run'}: ${B.promises.length}`);
+    if (!B.promises.length) throw new Error('No promise in the saved break list fits this app.');
+  } else if (Array.isArray(own) && own.length) {
     for (const raw of own) try { add(readDraft(raw, routes), 'repo'); } catch (e: any) { store.log('reader', `doom.json: skipped a promise: ${e.message}`); }
     store.log('reader', `break list read from doom.json: ${B.promises.length}`);
   } else if (model) {
